@@ -270,7 +270,7 @@ export function AdminPage({
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#682D42] mb-1">
-                Email or username
+                Administrator email
               </label>
               <input
                 type="text"
