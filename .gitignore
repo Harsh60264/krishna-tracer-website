@@ -1,0 +1,16 @@
+node_modules/
+build/
+dist/
+coverage/
+.vercel/
+.aistudio/
+.DS_Store
+*.log
+*.tmp
+*.bak
+*.backup
+*.orig
+.env*
+!.env.example
+data/*.json
+public/uploads/

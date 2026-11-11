@@ -1,0 +1,76 @@
+# Krishna Tracer
+
+Krishna Tracer is a React/Vite storefront with an Express API. It supports local JSON-backed development and a Vercel deployment backed by Supabase. Cashfree remains the only online payment provider.
+
+## Local development
+
+**Prerequisite:** Node.js 20 or newer.
+
+1. Install dependencies with `npm install`.
+2. Copy `.env.example` to `.env.local`.
+3. Keep `PERSISTENCE_PROVIDER=local` for the local JSON database. Set a random `JWT_SECRET` with at least 32 characters. `ADMIN_INITIAL_PASSWORD` is used only if a new local database must be created.
+4. Start with `npm run dev`; open `http://localhost:3000`.
+
+The existing local catalog and records remain in `data/database.json`. Do not replace this file to initialize Supabase. The one-time import command intentionally stops if the remote store already contains catalog or order data.
+
+## Supabase and Vercel setup
+
+1. Reuse the Supabase project already connected to this website, if one exists. If there is no existing project, create exactly one project for the entire Krishna Tracer website. Do not create separate projects for authentication, data, or media.
+2. In that same project, configure an administrator account in Supabase Auth and run the SQL files in timestamp order. On a fresh project, run [`supabase/migrations/20260601000000_store_state.sql`](./supabase/migrations/20260601000000_store_state.sql), then [`supabase/migrations/20261111000100_store_state_delete_guard.sql`](./supabase/migrations/20261111000100_store_state_delete_guard.sql). The second file updates only the atomic state-write function for Supabase-compatible guarded deletes; it does not recreate tables or buckets. If the first migration has already been applied, run only the second file.
+3. Set these server-side environment variables in `.env.local` for import and in Vercel Project Settings for deployment:
+   - `PERSISTENCE_PROVIDER=supabase`
+   - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY` — secret; never expose in frontend variables.
+   - `SUPABASE_ADMIN_EMAILS` — comma-separated allowlist of administrator email addresses.
+   - `PUBLIC_BASE_URL` — the deployed HTTPS origin used by Cashfree callbacks.
+4. Import the existing local catalog once with `npm run import:catalog`. The importer excludes the local admin credential hash and refuses to overwrite a non-empty Supabase store.
+5. In Supabase Auth, create or invite only the intended admin users. Admin API requests are authorized server-side against the Supabase user endpoint and the allowlist. Sessions use HTTP-only cookies; the browser does not store an admin flag or service credential.
+6. Configure Cashfree sandbox environment variables as described below, then add the webhook URL `https://<your-domain>/api/webhooks/cashfree` in Cashfree.
+
+The Supabase database is the durable source of truth. Writes use a revision-checked transaction and synchronously update the relational tables, including stock reservations and payment records, so concurrent server instances cannot both reserve the same inventory snapshot. Public browser requests do not receive order/customer data or direct database credentials. Product media uploads use the service-role API and the public read-only `product-media` bucket.
+
+## Products, shipping and Cashfree
+
+Catalog prices and stock are intentionally not invented. Products remain unavailable for online checkout until an administrator enters accurate regular price, optional lower sale price, stock, selling unit, quantity minimum/step, and enables online purchasing.
+
+Before accepting checkout:
+
+1. In admin **Website Settings → Delivery & Payments**, enter confirmed serviceable PIN codes, the actual delivery charge, any free-shipping threshold, and the applicable tax rates. Checkout blocks payment when delivery configuration is missing.
+2. Configure accurate product prices, stock, units and policies.
+3. Start with `CASHFREE_MODE=sandbox` and set `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, and `PUBLIC_BASE_URL` in the server environment. Keep Cashfree credentials off the client.
+4. Confirm the Cashfree webhook reaches `/api/webhooks/cashfree`. Webhook signatures are verified using the raw request body; payment status is reconciled with Cashfree before an order is marked Paid.
+
+Production payments require `CASHFREE_MODE=production`, `CASHFREE_LIVE_ENABLED=true`, `CASHFREE_LIVE_CHECKLIST_COMPLETED=true`, production credentials, HTTPS callbacks, valid store shipping/tax/product configuration, and successful merchant-side verification. Live payments are not enabled by this implementation task.
+
+Orders preserve item and address snapshots, payment state, fulfilment state and verified payment records. Failed payment events release active reservations; expired holds no longer count against available stock. Order status URLs use a random guest token. Admin order access and fulfilment edits require an authorized administrator. No email, courier, or WhatsApp API integration is used.
+
+## Deployment and configuration
+
+Vercel serves the Vite build and routes `/api/*` through the Express function in [`api/[...path].ts`](./api/%5B...path%5D.ts). The SPA fallback supports direct visits and refreshes; unknown paths are rendered by the existing custom 404 page. Set all runtime variables in Vercel Project Settings. Never commit `.env.local` or any real credential.
+
+Variable names (server-side unless noted):
+
+- `PERSISTENCE_PROVIDER`
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `SUPABASE_ADMIN_EMAILS`
+- `JWT_SECRET` — local JSON mode only.
+- `ADMIN_USERNAME`, `ADMIN_INITIAL_PASSWORD` — initial local DB only.
+- `CASHFREE_MODE`
+- `CASHFREE_CLIENT_ID`
+- `CASHFREE_CLIENT_SECRET`
+- `CASHFREE_LIVE_ENABLED`
+- `CASHFREE_LIVE_CHECKLIST_COMPLETED`
+- `PUBLIC_BASE_URL`
+
+`.env.example` contains placeholders only. Do not request or share secret values in chat.
+
+## Validation
+
+- `npm run lint` — TypeScript validation, including the Vercel function entry point.
+- `npm run build` — production Vite build.
+- `npm run import:catalog` — guarded, one-time import using `.env.local`.
+
+No Supabase or Cashfree account credentials are present in this workspace. The migration and account-dependent sandbox flow must be exercised after configuring the project; no deployment or live payment activation is performed here.

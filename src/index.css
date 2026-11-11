@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #FFF8EE;
+  --color-pink-soft: #F6DCE3;
+  --color-gold: #B58A42;
+  --color-gold-light: #DFBE7A;
+  --color-gold-dark: #8C6627;
+  --color-wine: #682D42;
+  --color-wine-dark: #4F1E30;
+  --color-charcoal: #352D2F;
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: #FFF8EE;
+    color: #352D2F;
+    font-family: var(--font-sans);
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-serif);
+  }
+}
+
+.public-container {
+  width: 100%;
+  max-width: 1760px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+@media (min-width: 640px) {
+  .public-container {
+    padding-inline: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .public-container {
+    padding-inline: 40px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .public-container {
+    padding-inline: 48px;
+  }
+}
+
+.hanging-decorations {
+  position: absolute;
+  z-index: 20;
+  inset: 0 0 auto;
+  height: 0;
+  pointer-events: none;
+}
+
+.hanging-decoration {
+  --lantern-size: 48px;
+  --string-length: 28px;
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--lantern-size);
+  transform: rotate(0deg);
+  transform-origin: 50% 0;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.hanging-decoration__string {
+  width: 1px;
+  height: var(--string-length);
+  flex: 0 0 auto;
+  background: linear-gradient(to bottom, #9b712c, #dfbe7a 65%, #b58a42);
+  box-shadow: 0 0 1px rgb(181 138 66 / 35%);
+}
+
+.hanging-decoration__lantern {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  pointer-events: auto;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.hanging-decoration--upper-left {
+  left: clamp(2px, 1.2vw, 18px);
+}
+
+.hanging-decoration--upper-right {
+  right: clamp(2px, 1.2vw, 18px);
+}
+
+.hanging-decoration--upper-right-inner {
+  right: clamp(28px, 5vw, 76px);
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .hanging-decoration--upper-right-inner {
+    display: flex;
+  }
+}
+
+@media (max-width: 767px) {
+  .hanging-decoration {
+    --lantern-size: 24px;
+    --string-length: 5px;
+  }
+
+  .hanging-decoration--upper-right {
+    --string-length: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hanging-decoration {
+    will-change: auto;
+    transform: rotate(0deg) !important;
+  }
+}
+
+/* Custom marquee animations moving LEFT TO RIGHT as specified */
+@keyframes marquee-ltr {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+.animate-marquee-ltr {
+  animation: marquee-ltr 32s linear infinite;
+}
+
+.paused {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee-ltr {
+    animation: none !important;
+  }
+}
+
+/* Completely remove side scroll bar across the entire website */
+html,
+body,
+#root,
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+*::-webkit-scrollbar,
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+/* Utility to ensure any scrollable element has no visible scrollbar */
+.scrollbar-none {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
