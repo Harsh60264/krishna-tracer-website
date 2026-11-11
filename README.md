@@ -67,10 +67,13 @@ Variable names (server-side unless noted):
 
 `.env.example` contains placeholders only. Do not request or share secret values in chat.
 
+The production deployment uses the private GitHub repository `Harsh60264/krishna-tracer-website` and the Vercel project `krishna-tracer`. Production builds from `main` with the Vite preset, `npm ci`, `npm run build`, and `dist` output. The stable site URL is <https://krishna-tracer.vercel.app>; `PUBLIC_BASE_URL` is configured to that HTTPS origin.
+
+Vercel production uses the existing Supabase project and stores its runtime configuration server-side. Local JSON databases, backups, and uploads are excluded from Git. Cashfree is configured for sandbox only, live payment flags are disabled, and sandbox credentials are not yet configured; online payments remain unavailable until sandbox credentials and webhook delivery are verified.
+
 ## Validation
 
 - `npm run lint` — TypeScript validation, including the Vercel function entry point.
 - `npm run build` — production Vite build.
+- `vercel build --yes --environment production` — Vercel production build, including the Express function.
 - `npm run import:catalog` — guarded, one-time import using `.env.local`.
-
-No Supabase or Cashfree account credentials are present in this workspace. The migration and account-dependent sandbox flow must be exercised after configuring the project; no deployment or live payment activation is performed here.
