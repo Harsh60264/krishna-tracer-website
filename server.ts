@@ -954,6 +954,90 @@ function authMiddleware(req: Request, res: Response, next: NextFunction): void {
 }
 
 // --- Auth Routes ---
+app.post('/api/auth/password-recovery', async (req: Request, res: Response) => {
+  if (!useSupabasePersistence()) {
+    res.status(503).json({ error: 'Password recovery is not available for local administrator accounts.' });
+    return;
+  }
+
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ error: 'Enter a valid administrator email address.' });
+    return;
+  }
+
+  try {
+    const config = getSupabaseConfig();
+    const baseUrl = process.env.PUBLIC_BASE_URL;
+    if (!baseUrl) {
+      res.status(503).json({ error: 'Password recovery is not configured for this website.' });
+      return;
+    }
+    const redirectUrl = new URL('/admin/reset-password', baseUrl);
+    if (process.env.VERCEL === '1' && redirectUrl.protocol !== 'https:') {
+      res.status(503).json({ error: 'Password recovery requires a secure website URL.' });
+      return;
+    }
+
+    const response = await fetch(`${config.url}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectUrl.toString())}`, {
+      method: 'POST',
+      headers: { apikey: config.anonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) {
+      console.error(`Supabase password recovery returned ${response.status}.`);
+      res.status(response.status === 429 ? 429 : 503).json({ error: 'Could not send a reset email right now. Please try again later.' });
+      return;
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Supabase password recovery request failed:', error);
+    res.status(503).json({ error: 'Password recovery is temporarily unavailable.' });
+  }
+});
+
+app.post('/api/auth/password-reset', async (req: Request, res: Response) => {
+  if (!useSupabasePersistence()) {
+    res.status(503).json({ error: 'Password reset is not available for local administrator accounts.' });
+    return;
+  }
+
+  const accessToken = typeof req.body?.accessToken === 'string' ? req.body.accessToken : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!accessToken || accessToken.length > 8192 || password.length < 12 || password.length > 128) {
+    res.status(400).json({ error: 'Use a valid reset link and a password between 12 and 128 characters.' });
+    return;
+  }
+
+  try {
+    const config = getSupabaseConfig();
+    const identity = await getSupabaseAdmin(accessToken, config);
+    if (!identity) {
+      res.status(401).json({ error: 'This reset link is invalid or expired. Request a new reset email.' });
+      return;
+    }
+
+    const response = await fetch(`${config.url}/auth/v1/user`, {
+      method: 'PUT',
+      headers: {
+        apikey: config.anonKey,
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ password }),
+    });
+    if (!response.ok) {
+      console.error(`Supabase password update returned ${response.status}.`);
+      res.status(400).json({ error: 'Could not update the password. Request a new reset email and try again.' });
+      return;
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Supabase password update failed:', error);
+    res.status(503).json({ error: 'Password reset is temporarily unavailable.' });
+  }
+});
+
 app.post('/api/auth/login', async (req: Request, res: Response) => {
   const { username, password } = req.body;
   if (!username || !password) {

@@ -13,6 +13,7 @@ import { CollectionsPage } from './pages/CollectionsPage';
 import { OurStoryPage } from './pages/OurStoryPage';
 import { VisitUsPage } from './pages/VisitUsPage';
 import { AdminPage } from './pages/AdminPage';
+import { AdminPasswordRecoveryPage } from './pages/AdminPasswordRecoveryPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { CartPage } from './pages/CartPage';
@@ -466,7 +467,8 @@ export default function App() {
   };
 
   // Determine current page view
-  const isAdminRoute = currentPath === '/admin' || currentPath.startsWith('/admin/');
+  const isAdminRecoveryRoute = currentPath === '/admin/forgot-password' || currentPath === '/admin/reset-password';
+  const isAdminRoute = !isAdminRecoveryRoute && (currentPath === '/admin' || currentPath.startsWith('/admin/'));
   const isProductRoute = /^\/store\/product\/[^/]+\/[^/]+$/.test(currentPath);
   const isOrderStatusRoute = /^\/order-status\/[^/]+$/.test(currentPath);
   const isKnownPublicRoute =
@@ -499,7 +501,9 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#FFF8EE] text-[#352D2F]">
       {/* If Admin route, render Admin page directly */}
-      {isAdminRoute ? (
+      {isAdminRecoveryRoute ? (
+        <AdminPasswordRecoveryPage mode={currentPath === '/admin/forgot-password' ? 'request' : 'reset'} />
+      ) : isAdminRoute ? (
         <AdminPage
           categories={categories}
           products={products}

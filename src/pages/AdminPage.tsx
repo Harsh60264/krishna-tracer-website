@@ -306,6 +306,12 @@ export function AdminPage({
             </button>
           </form>
 
+          <div className="mt-3 text-right">
+            <a href="/admin/forgot-password" className="text-xs font-medium text-[#B58A42] hover:text-[#682D42] hover:underline">
+              Forgot password?
+            </a>
+          </div>
+
           <div className="mt-6 pt-5 border-t border-[#B58A42]/20 flex flex-col items-center gap-2">
             <p className="text-[11px] text-center text-[#352D2F]/70">
               Administrator accounts are configured through the store’s authentication provider.
