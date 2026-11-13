@@ -8,7 +8,7 @@ Krishna Tracer is a React/Vite storefront with an Express API. It supports local
 
 1. Install dependencies with `npm install`.
 2. Copy `.env.example` to `.env.local`.
-3. Keep `PERSISTENCE_PROVIDER=local` for the local JSON database. Set a random `JWT_SECRET` with at least 32 characters. `ADMIN_INITIAL_PASSWORD` is used only if a new local database must be created.
+3. Keep `PERSISTENCE_PROVIDER=local` for the local JSON database. Set a random `JWT_SECRET` with at least 32 characters. Set `ADMIN_USERNAME` and a unique `ADMIN_INITIAL_PASSWORD` (at least 12 characters) in `.env` or `.env.local`; they are used only if a new local database must be created. Production uses Supabase Auth by default; optional environment-backed admin sign-in is documented below.
 4. Start with `npm run dev`; open `http://localhost:3000`.
 
 The existing local catalog and records remain in `data/database.json`. Do not replace this file to initialize Supabase. The one-time import command intentionally stops if the remote store already contains catalog or order data.
@@ -25,8 +25,8 @@ The existing local catalog and records remain in `data/database.json`. Do not re
    - `SUPABASE_ADMIN_EMAILS` — comma-separated allowlist of administrator email addresses.
    - `PUBLIC_BASE_URL` — the deployed HTTPS origin used by Cashfree callbacks.
 4. Import the existing local catalog once with `npm run import:catalog`. The importer excludes the local admin credential hash and refuses to overwrite a non-empty Supabase store.
-5. In Supabase Auth, create or invite only the intended admin users. Admin API requests are authorized server-side against the Supabase user endpoint and the allowlist. Sessions use HTTP-only cookies; the browser does not store an admin flag or service credential.
-6. In Supabase **Authentication → URL Configuration**, set the Site URL to the production origin and add `https://krishna-tracer.vercel.app/admin/reset-password` to the allowed redirect URLs. Admins can request a recovery email at `/admin/forgot-password`; reset links return to the production password-reset page.
+5. By default, create or invite only the intended admin users in Supabase Auth. Admin API requests are authorized server-side against the Supabase user endpoint and the allowlist. Alternatively, set `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and a random `JWT_SECRET` (at least 32 characters) in Vercel to use one environment-backed admin account instead; this replaces Supabase Auth for admin sign-in, and password changes are made in Vercel settings. Sessions use HTTP-only cookies; the browser does not store an admin flag or service credential.
+6. If using Supabase Auth for admin sign-in, in Supabase **Authentication → URL Configuration**, set the Site URL to the production origin and add `https://krishna-tracer.vercel.app/admin/reset-password` to the allowed redirect URLs. Admins can request a recovery email at `/admin/forgot-password`; reset links return to the production password-reset page.
 7. Configure Cashfree sandbox environment variables as described below, then add the webhook URL `https://<your-domain>/api/webhooks/cashfree` in Cashfree.
 
 The Supabase database is the durable source of truth. Writes use a revision-checked transaction and synchronously update the relational tables, including stock reservations and payment records, so concurrent server instances cannot both reserve the same inventory snapshot. Public browser requests do not receive order/customer data or direct database credentials. Product media uploads use the service-role API and the public read-only `product-media` bucket.
@@ -57,8 +57,9 @@ Variable names (server-side unless noted):
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `SUPABASE_ADMIN_EMAILS`
-- `JWT_SECRET` — local JSON mode only.
+- `JWT_SECRET` — local JSON mode and optional environment-backed admin sessions.
 - `ADMIN_USERNAME`, `ADMIN_INITIAL_PASSWORD` — initial local DB only.
+- `ADMIN_PASSWORD` — optional environment-backed admin password; when set, also configure `ADMIN_USERNAME` and a random `JWT_SECRET` (at least 32 characters). Keep it server-side; never use a `VITE_` prefix.
 - `CASHFREE_MODE`
 - `CASHFREE_CLIENT_ID`
 - `CASHFREE_CLIENT_SECRET`

@@ -885,6 +885,56 @@ function setSupabaseSessionCookies(
   });
 }
 
+type EnvironmentAdminConfig =
+  | { status: 'disabled' }
+  | { status: 'invalid' }
+  | { status: 'configured'; username: string; password: string };
+
+function getEnvironmentAdminConfig(): EnvironmentAdminConfig {
+  const password = process.env.ADMIN_PASSWORD;
+  if (!password) return { status: 'disabled' };
+
+  const username = process.env.ADMIN_USERNAME?.trim();
+  if (
+    !username ||
+    username.length > 128 ||
+    password.length < 12 ||
+    password.length > 128 ||
+    JWT_SECRET.length < 32
+  ) {
+    return { status: 'invalid' };
+  }
+  return { status: 'configured', username, password };
+}
+
+function matchesSecret(value: string, expected: string): boolean {
+  const valueHash = crypto.createHash('sha256').update(value).digest();
+  const expectedHash = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(valueHash, expectedHash);
+}
+
+function getEnvironmentAdminFromRequest(req: Request): { username: string; role: 'admin' } | null {
+  const config = getEnvironmentAdminConfig();
+  const token = req.cookies?.environment_admin_token;
+  if (config.status !== 'configured' || !token) return null;
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    if (
+      typeof decoded === 'object' &&
+      decoded !== null &&
+      decoded.authMethod === 'environment' &&
+      typeof decoded.username === 'string' &&
+      matchesSecret(decoded.username.toLowerCase(), config.username.toLowerCase())
+    ) {
+      return { username: config.username, role: 'admin' };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 async function getAuthenticatedSupabaseAdmin(
   req: Request,
   res: Response,
@@ -916,6 +966,22 @@ async function getAuthenticatedSupabaseAdmin(
 }
 
 function authMiddleware(req: Request, res: Response, next: NextFunction): void {
+  const environmentAdminConfig = getEnvironmentAdminConfig();
+  if (environmentAdminConfig.status !== 'disabled') {
+    if (environmentAdminConfig.status === 'invalid') {
+      res.status(503).json({ error: 'Environment administrator sign-in is misconfigured.' });
+      return;
+    }
+    const identity = getEnvironmentAdminFromRequest(req);
+    if (!identity) {
+      res.status(401).json({ error: 'Unauthorized: Administrator sign-in required.' });
+      return;
+    }
+    res.locals.user = identity;
+    next();
+    return;
+  }
+
   if (useSupabasePersistence()) {
     void getAuthenticatedSupabaseAdmin(req, res)
       .then((identity) => {
@@ -955,6 +1021,10 @@ function authMiddleware(req: Request, res: Response, next: NextFunction): void {
 
 // --- Auth Routes ---
 app.post('/api/auth/password-recovery', async (req: Request, res: Response) => {
+  if (getEnvironmentAdminConfig().status !== 'disabled') {
+    res.status(503).json({ error: 'Environment administrator passwords are managed in deployment settings.' });
+    return;
+  }
   if (!useSupabasePersistence()) {
     res.status(503).json({ error: 'Password recovery is not available for local administrator accounts.' });
     return;
@@ -1001,6 +1071,10 @@ app.post('/api/auth/password-recovery', async (req: Request, res: Response) => {
 });
 
 app.post('/api/auth/password-reset', async (req: Request, res: Response) => {
+  if (getEnvironmentAdminConfig().status !== 'disabled') {
+    res.status(503).json({ error: 'Environment administrator passwords are managed in deployment settings.' });
+    return;
+  }
   if (!useSupabasePersistence()) {
     res.status(503).json({ error: 'Password reset is not available for local administrator accounts.' });
     return;
@@ -1046,6 +1120,41 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
   const { username, password } = req.body;
   if (!username || !password) {
     res.status(400).json({ error: 'Email/username and password are required.' });
+    return;
+  }
+
+  const environmentAdminConfig = getEnvironmentAdminConfig();
+  if (environmentAdminConfig.status !== 'disabled') {
+    if (environmentAdminConfig.status === 'invalid') {
+      res.status(503).json({ error: 'Environment administrator sign-in is misconfigured.' });
+      return;
+    }
+    if (
+      typeof username !== 'string' ||
+      typeof password !== 'string' ||
+      !matchesSecret(username.trim().toLowerCase(), environmentAdminConfig.username.toLowerCase()) ||
+      !matchesSecret(password, environmentAdminConfig.password)
+    ) {
+      res.status(401).json({ error: 'Invalid username or password.' });
+      return;
+    }
+
+    const token = jwt.sign(
+      { username: environmentAdminConfig.username, authMethod: 'environment' },
+      JWT_SECRET,
+      { expiresIn: '7d' },
+    );
+    res.cookie('environment_admin_token', token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production' || process.env.VERCEL === '1',
+      path: '/',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+    res.json({
+      success: true,
+      user: { username: environmentAdminConfig.username, role: 'admin' },
+    });
     return;
   }
 
@@ -1121,7 +1230,7 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
 });
 
 app.post('/api/auth/logout', async (req: Request, res: Response) => {
-  if (useSupabasePersistence()) {
+  if (useSupabasePersistence() && getEnvironmentAdminConfig().status === 'disabled') {
     const config = getSupabaseConfig();
     const token = req.cookies?.auth_token;
     if (token) {
@@ -1146,10 +1255,26 @@ app.post('/api/auth/logout', async (req: Request, res: Response) => {
   };
   res.clearCookie('auth_token', cookieOptions);
   res.clearCookie('auth_refresh', cookieOptions);
+  res.clearCookie('environment_admin_token', cookieOptions);
   res.json({ success: true, message: 'Logged out successfully' });
 });
 
 app.get('/api/auth/me', async (req: Request, res: Response) => {
+  const environmentAdminConfig = getEnvironmentAdminConfig();
+  if (environmentAdminConfig.status !== 'disabled') {
+    if (environmentAdminConfig.status === 'invalid') {
+      res.status(503).json({ authenticated: false, error: 'Environment administrator sign-in is misconfigured.' });
+      return;
+    }
+    const user = getEnvironmentAdminFromRequest(req);
+    if (!user) {
+      res.status(401).json({ authenticated: false });
+      return;
+    }
+    res.json({ authenticated: true, user });
+    return;
+  }
+
   if (useSupabasePersistence()) {
     try {
       const user = await getAuthenticatedSupabaseAdmin(req, res);
