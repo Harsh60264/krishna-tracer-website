@@ -986,7 +986,11 @@ app.post('/api/auth/password-recovery', async (req: Request, res: Response) => {
     });
     if (!response.ok) {
       console.error(`Supabase password recovery returned ${response.status}.`);
-      res.status(response.status === 429 ? 429 : 503).json({ error: 'Could not send a reset email right now. Please try again later.' });
+      if (response.status === 429) {
+        res.status(429).json({ error: 'Too many reset requests. Please wait before requesting another email.' });
+        return;
+      }
+      res.status(503).json({ error: 'Could not send a reset email right now. Please try again later.' });
       return;
     }
     res.json({ success: true });
