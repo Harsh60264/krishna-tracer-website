@@ -40,15 +40,34 @@ const defaultSettings: WebsiteSettings = {
   privacyPolicy: DEFAULT_PRIVACY_POLICY,
 };
 
+function getCurrentPath(): string {
+  let path = window.location.pathname || '/';
+  const search = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.slice(1));
+  const isRecoveryCallback =
+    hash.get('type') === 'recovery' ||
+    search.get('type') === 'recovery' ||
+    (search.get('error') === 'access_denied' && search.has('error_code'));
+
+  if (isRecoveryCallback) {
+    const resetUrl = new URL('/admin/reset-password', window.location.origin);
+    resetUrl.search = window.location.search;
+    resetUrl.hash = window.location.hash;
+    window.history.replaceState({}, '', resetUrl.toString());
+    return resetUrl.pathname;
+  }
+
+  if (path === '/collections') {
+    window.history.replaceState({}, '', `/store${window.location.search}${window.location.hash}`);
+    path = '/store';
+  }
+  return path;
+}
+
 export default function App() {
   const [currentPath, setCurrentPath] = useState<string>(() => {
     if (typeof window !== 'undefined') {
-      const path = window.location.pathname || '/';
-      if (path === '/collections') {
-        window.history.replaceState({}, '', `/store${window.location.search}${window.location.hash}`);
-        return '/store';
-      }
-      return path;
+      return getCurrentPath();
     }
     return '/';
   });
@@ -188,11 +207,7 @@ export default function App() {
   // Handle browser back/forward buttons
   useEffect(() => {
     const handlePopState = () => {
-      let path = window.location.pathname || '/';
-      if (path === '/collections') {
-        path = '/store';
-        window.history.replaceState({}, '', `/store${window.location.search}${window.location.hash}`);
-      }
+      const path = getCurrentPath();
       setCurrentPath(path);
 
       const params = new URLSearchParams(window.location.search);

@@ -13,6 +13,7 @@ export function AdminPasswordRecoveryPage({ mode }: AdminPasswordRecoveryPagePro
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const recoveryToken = new URLSearchParams(window.location.hash.slice(1)).get('access_token');
+  const recoveryError = new URLSearchParams(window.location.search).get('error_code');
 
   const submitRecoveryRequest = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -157,7 +158,11 @@ export function AdminPasswordRecoveryPage({ mode }: AdminPasswordRecoveryPagePro
           </form>
         ) : (
           <div className="space-y-4 text-center">
-            <p className="text-sm text-[#352D2F]/75">This reset link is missing or expired. Request a new one to continue.</p>
+            <p className="text-sm text-[#352D2F]/75">
+              {recoveryError
+                ? 'This reset link has expired or could not be verified. Request a fresh email and use its link once.'
+                : 'This reset link is missing or expired. Request a new one to continue.'}
+            </p>
             <a href="/admin/forgot-password" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#682D42] px-5 text-sm font-semibold text-[#FFF8EE] hover:bg-[#4F1E30]">
               Request a new reset link
             </a>
