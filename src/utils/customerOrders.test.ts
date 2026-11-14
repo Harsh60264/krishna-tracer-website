@@ -74,7 +74,10 @@ test('does not save unconfirmed orders or accept invalid delivery PINs', () => {
 });
 
 test('links an order only to the verified matching email and keeps other customers out', () => {
-  const orders = [createOrder()];
+  const codOrder = createOrder();
+  codOrder.source = 'Website';
+  codOrder.paymentMethod = 'Cash on Delivery';
+  const orders = [codOrder];
   const firstCustomer = { id: 'auth-user-1', email: 'customer@example.com' };
   const linked = attachOrdersToCustomer(orders, firstCustomer);
   assert.equal(linked.linked, true);
@@ -108,4 +111,13 @@ test('records WhatsApp delivery updates without changing payment and protects pe
     /provider-verified paid website orders/i,
   );
   assert.equal(websiteOrder.fulfilmentStatus, 'New');
+
+  const codOrder = {
+    ...websiteOrder,
+    paymentMethod: 'Cash on Delivery' as const,
+    statusHistory: [{ status: 'New' as const, at: '2026-06-01T10:00:00.000Z' }],
+  };
+  assert.equal(applyFulfilmentUpdate(codOrder, { status: 'Shipped' }, '2026-06-03T10:00:00.000Z'), null);
+  assert.equal(codOrder.fulfilmentStatus, 'Shipped');
+  assert.equal(codOrder.paymentStatus, 'PENDING');
 });

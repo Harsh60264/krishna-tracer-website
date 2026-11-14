@@ -140,6 +140,7 @@ export type FulfilmentStatus =
   | 'Cancelled';
 
 export type OrderSource = 'Website' | 'WhatsApp';
+export type PaymentMethod = 'Cashfree' | 'Cash on Delivery';
 
 export interface StoreOrder {
   reference: string;
@@ -180,7 +181,10 @@ export interface StoreOrder {
   deliveryCharge: number;
   taxAmount: number;
   total: number;
+  paymentMethod?: PaymentMethod;
   paymentStatus: PaymentStatus;
+  paymentCollectedAt?: string;
+  paymentCollectedBy?: string;
   fulfilmentStatus: FulfilmentStatus;
   providerOrderId?: string;
   paymentSessionId?: string;

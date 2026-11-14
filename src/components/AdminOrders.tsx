@@ -29,6 +29,10 @@ function money(value: number) {
   return `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
+function paymentMethodLabel(order: StoreOrder) {
+  return order.paymentMethod || (order.source === 'WhatsApp' ? 'Not recorded' : 'Cashfree');
+}
+
 function createOrderDraft(deliveryCharge: number): WhatsAppOrderDraft {
   return {
     fullName: '',
@@ -56,6 +60,7 @@ export function AdminOrders({ products, defaultDeliveryCharge }: AdminOrdersProp
   const [drafts, setDrafts] = useState<Record<string, { status: FulfilmentStatus; courier: string; trackingNumber: string; note: string }>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
+  const [paymentSaving, setPaymentSaving] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
@@ -131,6 +136,25 @@ export function AdminOrders({ products, defaultDeliveryCharge }: AdminOrdersProp
       setError(reason instanceof Error ? reason.message : 'Could not update fulfilment.');
     } finally {
       setSaving(null);
+    }
+  };
+
+  const collectCodPayment = async (reference: string) => {
+    setPaymentSaving(reference);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch(`/api/admin/orders/${encodeURIComponent(reference)}/collect-cod`, {
+        method: 'POST',
+      });
+      const data = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(data.error || 'Could not record COD collection.');
+      setNotice(`Cash on Delivery payment for ${reference} marked as collected.`);
+      await loadOrders();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not record COD collection.');
+    } finally {
+      setPaymentSaving(null);
     }
   };
 
@@ -314,7 +338,7 @@ export function AdminOrders({ products, defaultDeliveryCharge }: AdminOrdersProp
                   <div><p className="text-[10px] uppercase tracking-wide text-[#352D2F]/60">Customer</p><p className="truncate">{order.address.fullName}</p></div>
                   <div><p className="text-[10px] uppercase tracking-wide text-[#352D2F]/60">Source</p><p className="font-semibold">{order.source || 'Website'}</p></div>
                   <div><p className="text-[10px] uppercase tracking-wide text-[#352D2F]/60">Total</p><p className="font-semibold">{money(order.total)}</p></div>
-                  <div><p className="text-[10px] uppercase tracking-wide text-[#352D2F]/60">Payment</p><p className="font-semibold">{order.paymentStatus.replaceAll('_', ' ')}</p></div>
+                  <div><p className="text-[10px] uppercase tracking-wide text-[#352D2F]/60">Payment</p><p className="font-semibold">{paymentMethodLabel(order)}</p><p className="text-xs">{order.paymentStatus.replaceAll('_', ' ')}</p></div>
                   <div className="flex items-center justify-between gap-2">
                     <div><p className="text-[10px] uppercase tracking-wide text-[#352D2F]/60">Fulfilment</p><p>{order.fulfilmentStatus}</p></div>
                     <button type="button" onClick={() => setSelected(isSelected ? null : order.reference)} className="min-h-9 rounded-lg border border-[#B58A42]/50 px-3 text-xs font-semibold text-[#682D42] hover:bg-[#F6DCE3]/40">
@@ -365,7 +389,9 @@ export function AdminOrders({ products, defaultDeliveryCharge }: AdminOrdersProp
                         <address className="mt-2 whitespace-pre-line text-sm not-italic leading-relaxed">
                           {order.address.fullName}{'\n'}{order.address.mobile}{order.address.email ? `\n${order.address.email}` : ''}{'\n'}{order.address.address}{order.address.landmark ? `\n${order.address.landmark}` : ''}{'\n'}{order.address.city}, {order.address.state} {order.address.pinCode}
                         </address>
-                        <p className="mt-3 text-xs">Source: {order.source || 'Website'} · Payment status: {order.paymentStatus.replaceAll('_', ' ')}</p>
+                        <p className="mt-3 text-xs">Source: {order.source || 'Website'} · Payment method: {paymentMethodLabel(order)}</p>
+                        <p className="mt-1 text-xs">Payment status: {order.paymentStatus.replaceAll('_', ' ')}</p>
+                        {order.paymentCollectedAt && <p className="mt-1 text-xs">COD collected {new Date(order.paymentCollectedAt).toLocaleString()}{order.paymentCollectedBy ? ` by ${order.paymentCollectedBy}` : ''}</p>}
                         <p className="mt-3 text-xs">Payment reference: {order.paymentReference || 'Not confirmed'}</p>
                         {order.refundAmount !== undefined && <p className="mt-1 text-xs">Refunded: {money(order.refundAmount)} ({order.paymentStatus.replaceAll('_', ' ')})</p>}
                         {order.inventoryException && <p role="alert" className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">{order.inventoryException}</p>}
@@ -407,6 +433,20 @@ export function AdminOrders({ products, defaultDeliveryCharge }: AdminOrdersProp
                     <button type="button" onClick={() => void saveFulfilment(order.reference)} disabled={saving === order.reference} className="min-h-10 rounded-lg bg-[#682D42] px-4 py-2 text-xs font-semibold text-[#FFF8EE] disabled:opacity-50">
                       {saving === order.reference ? 'Saving…' : 'Save fulfilment update'}
                     </button>
+                    {order.paymentMethod === 'Cash on Delivery' && (
+                      <button
+                        type="button"
+                        onClick={() => void collectCodPayment(order.reference)}
+                        disabled={paymentSaving === order.reference || order.paymentStatus !== 'PENDING' || order.fulfilmentStatus === 'Cancelled'}
+                        className="ml-2 min-h-10 rounded-lg border border-[#B58A42]/60 px-4 py-2 text-xs font-semibold text-[#682D42] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {paymentSaving === order.reference
+                          ? 'Recording collection…'
+                          : order.paymentStatus === 'PAID'
+                            ? 'COD payment collected'
+                            : 'Mark COD payment as collected'}
+                      </button>
+                    )}
                   </div>
                 )}
               </article>

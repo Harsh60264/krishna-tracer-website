@@ -231,11 +231,13 @@ export function applyFulfilmentUpdate(
     return 'Invalid fulfilment status.';
   }
   const status = update.status as FulfilmentStatus;
+  const isPendingCodOrder = order.paymentMethod === 'Cash on Delivery' && order.paymentStatus === 'PENDING';
   if (status === 'Cancelled' && order.paymentStatus === 'PAID') {
-    return 'Paid orders cannot be cancelled here; issue any refund through Cashfree first.';
+    return 'Paid orders cannot be cancelled here; resolve any refund through the applicable payment channel first.';
   }
   if (
     order.source !== 'WhatsApp' &&
+    !isPendingCodOrder &&
     order.paymentStatus !== 'PAID' &&
     !['New', 'Cancelled'].includes(status)
   ) {

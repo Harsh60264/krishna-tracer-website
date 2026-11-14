@@ -51,9 +51,9 @@ export function OrderStatusPage({ token, settings, onContinueShopping, onPayment
   }, [order?.paymentStatus, onPaymentVerified, token]);
 
   const statusText = order?.paymentStatus === 'PAID'
-    ? 'Payment received'
+    ? order.paymentMethod === 'Cash on Delivery' ? 'Payment collected' : 'Payment received'
     : order?.paymentStatus === 'PENDING'
-      ? 'Payment confirmation pending'
+      ? order.paymentMethod === 'Cash on Delivery' ? 'Order placed' : 'Payment confirmation pending'
       : order?.paymentStatus === 'FAILED'
         ? 'Payment failed'
         : order?.paymentStatus === 'CANCELLED'
@@ -77,10 +77,18 @@ export function OrderStatusPage({ token, settings, onContinueShopping, onPayment
             <p className="text-xs font-semibold uppercase tracking-widest text-[#B58A42]">Order {order.reference}</p>
             <h1 className="mt-2 font-serif text-2xl sm:text-3xl font-bold text-[#682D42]">{statusText}</h1>
             {order.paymentStatus === 'PENDING' && (
-              <p className="mt-2 text-sm text-[#352D2F]/75">We are waiting for Cashfree to verify your payment. This page will refresh automatically. Please do not make another payment.</p>
+              <p className="mt-2 text-sm text-[#352D2F]/75">
+                {order.paymentMethod === 'Cash on Delivery'
+                  ? `Your order is confirmed. Please pay ${money(order.total)} when it is delivered.`
+                  : 'We are waiting for Cashfree to verify your payment. This page will refresh automatically. Please do not make another payment.'}
+              </p>
             )}
             {order.paymentStatus === 'PAID' && (
-              <p className="mt-2 text-sm text-[#352D2F]/75">Your payment has been verified by the payment provider. Thank you for shopping with Krishna Tracer.</p>
+              <p className="mt-2 text-sm text-[#352D2F]/75">
+                {order.paymentMethod === 'Cash on Delivery'
+                  ? 'Your Cash on Delivery payment has been recorded. Thank you for shopping with Krishna Tracer.'
+                  : 'Your payment has been verified by the payment provider. Thank you for shopping with Krishna Tracer.'}
+              </p>
             )}
             {order.paymentStatus === 'FAILED' && (
               <p className="mt-2 text-sm text-[#352D2F]/75">The provider did not confirm this payment. Contact us if your account was debited.</p>
@@ -133,6 +141,7 @@ export function OrderStatusPage({ token, settings, onContinueShopping, onPayment
                 </dl>
                 <p className="mt-3 text-xs">Fulfilment: <strong>{order.fulfilmentStatus}</strong></p>
                 {order.trackingNumber && <p className="mt-1 text-xs">Tracking: {order.courier || ''} {order.trackingNumber}</p>}
+                <p className="mt-1 text-xs">Payment: {order.paymentMethod || 'Cashfree'} · {order.paymentStatus.replaceAll('_', ' ')}</p>
               </div>
             </div>
             {order.inventoryException && (
@@ -177,7 +186,7 @@ export function OrderStatusPage({ token, settings, onContinueShopping, onPayment
           <div className="py-16 text-center text-[#682D42]">Loading order status…</div>
         ) : null}
         <button onClick={() => void refresh()} disabled={refreshing} className="mx-auto mt-5 flex min-h-10 items-center gap-2 text-xs text-[#682D42] disabled:opacity-50">
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} /> Refresh payment status
+          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} /> Refresh order status
         </button>
       </div>
     </div>

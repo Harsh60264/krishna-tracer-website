@@ -31,6 +31,7 @@ type CustomerOrder = Pick<
   | 'deliveryCharge'
   | 'taxAmount'
   | 'total'
+  | 'paymentMethod'
   | 'paymentStatus'
   | 'fulfilmentStatus'
   | 'courier'
@@ -386,7 +387,7 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
                     <span className="mx-2 text-[#B58A42]">|</span>
                     Placed on: {dateLabel(customerOrder.createdAt)}
                   </p>
-                  <p className="mt-1 text-xs text-[#352D2F]/65">Payment: {customerOrder.paymentStatus.replaceAll('_', ' ')}</p>
+                  <p className="mt-1 text-xs text-[#352D2F]/65">Payment: {customerOrder.paymentMethod || 'Cashfree'} · {customerOrder.paymentStatus.replaceAll('_', ' ')}</p>
                 </div>
                 <div className="flex flex-wrap gap-2 sm:flex-col">
                   <button type="button" onClick={() => onNavigate(`/track-order/${encodeURIComponent(customerOrder.reference)}`)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#682D42] px-4 text-sm font-semibold text-[#FFF8EE]">
@@ -441,7 +442,8 @@ function OrderDetails({ order, onNavigate }: { order: CustomerOrder; onNavigate:
         <div className="flex justify-between"><dt>Delivery</dt><dd>{money(order.deliveryCharge)}</dd></div>
         {order.taxAmount > 0 && <div className="flex justify-between"><dt>Tax</dt><dd>{money(order.taxAmount)}</dd></div>}
         <div className="flex justify-between border-t border-[#B58A42]/25 pt-3 font-bold text-[#682D42]"><dt>Total</dt><dd>{money(order.total)}</dd></div>
-        <div className="flex justify-between pt-1"><dt>Payment status</dt><dd>{order.paymentStatus.replaceAll('_', ' ')}</dd></div>
+        <div className="flex justify-between pt-1"><dt>Payment method</dt><dd>{order.paymentMethod || 'Cashfree'}</dd></div>
+        <div className="flex justify-between"><dt>Payment status</dt><dd>{order.paymentStatus.replaceAll('_', ' ')}</dd></div>
       </dl>
       <button type="button" onClick={() => onNavigate(`/track-order/${encodeURIComponent(order.reference)}`)} className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#682D42] px-5 font-semibold text-[#FFF8EE] sm:w-auto">
         <Package className="h-4 w-4" /> Track order
@@ -466,6 +468,9 @@ function TrackingDetails({ order, onNavigate }: { order: CustomerOrder; onNaviga
           <p className="mt-2 text-sm">Product: {items.map((item) => item.name).join(', ')}</p>
           <p className="mt-1 text-sm">Total: <strong>{money(order.total)}</strong></p>
           <p className="mt-3 flex items-center justify-between border-t border-[#B58A42]/20 pt-3 text-sm">
+            <span>Payment method</span><strong>{order.paymentMethod || 'Cashfree'}</strong>
+          </p>
+          <p className="flex items-center justify-between text-sm">
             <span>Payment status</span><strong>{order.paymentStatus.replaceAll('_', ' ')}</strong>
           </p>
         </article>

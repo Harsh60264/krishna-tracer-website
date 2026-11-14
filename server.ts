@@ -11,6 +11,7 @@ import crypto from 'crypto';
 import type { DeliveryAddress, PaymentStatus, ProductVariant, StoreOrder } from './src/types';
 import { DEFAULT_PRIVACY_POLICY } from './src/utils/privacyPolicy.js';
 import { isValidIndianPinCode } from './src/utils/delivery.js';
+import { consumeCashOnDeliveryInventory, markCodPaymentCollected } from './src/utils/codOrders.js';
 import {
   applyFulfilmentUpdate,
   attachOrdersToCustomer,
@@ -1615,12 +1616,6 @@ app.get('/api/public/commerce', (_req: Request, res: Response) => {
 });
 
 app.post('/api/public/orders', async (req: Request, res: Response) => {
-  const config = getCashfreeConfig();
-  if (!config.credentialsConfigured) {
-    res.status(503).json({ error: 'Online payment is not available yet. Please contact the store.' });
-    return;
-  }
-
   const {
     items: requestedItems,
     productId,
@@ -1631,6 +1626,7 @@ app.post('/api/public/orders', async (req: Request, res: Response) => {
     statusToken,
     expectedUnitPrice,
     expectedTotal,
+    paymentMethod: requestedPaymentMethod,
   } = req.body as {
     items?: Array<{
       productId?: string;
@@ -1646,7 +1642,19 @@ app.post('/api/public/orders', async (req: Request, res: Response) => {
     statusToken?: string;
     expectedUnitPrice?: number;
     expectedTotal?: number;
+    paymentMethod?: 'cashfree' | 'cod';
   };
+  if (requestedPaymentMethod !== undefined && requestedPaymentMethod !== 'cashfree' && requestedPaymentMethod !== 'cod') {
+    res.status(400).json({ error: 'Select a valid payment method.' });
+    return;
+  }
+  const paymentMethod = requestedPaymentMethod || 'cashfree';
+  const isCod = paymentMethod === 'cod';
+  const config = getCashfreeConfig();
+  if (!isCod && !config.credentialsConfigured) {
+    res.status(503).json({ error: 'Online payment is not available yet. Please contact the store.' });
+    return;
+  }
   const items = requestedItems || (productId && typeof quantity === 'number'
     ? [{ productId, variantId, quantity, expectedUnitPrice }]
     : []);
@@ -1679,6 +1687,14 @@ app.post('/api/public/orders', async (req: Request, res: Response) => {
   if (duplicate) {
     if (duplicate.statusTokenHash !== statusTokenHash) {
       res.status(409).json({ error: 'This checkout request is already in use. Refresh checkout and try again.' });
+      return;
+    }
+    if ((duplicate.paymentMethod === 'Cash on Delivery' ? 'cod' : 'cashfree') !== paymentMethod) {
+      res.status(409).json({ error: 'This checkout request was already used with a different payment method. Refresh checkout and try again.' });
+      return;
+    }
+    if (isCod) {
+      res.json({ order: publicOrder(duplicate), statusToken, paymentMethod: 'cod' });
       return;
     }
     if (!duplicate.paymentSessionId) {
@@ -1857,6 +1873,7 @@ app.post('/api/public/orders', async (req: Request, res: Response) => {
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
     source: 'Website',
+    paymentMethod: isCod ? 'Cash on Delivery' : 'Cashfree',
     statusTokenHash,
     idempotencyKey,
     productId: orderItems[0].productId,
@@ -1889,12 +1906,21 @@ app.post('/api/public/orders', async (req: Request, res: Response) => {
     total,
     paymentStatus: 'PENDING',
     fulfilmentStatus: 'New',
-    providerOrderId,
+    providerOrderId: isCod ? undefined : providerOrderId,
     inventoryReserved: true,
     orderExpiryTime,
     statusHistory: [{ status: 'New', at: now.toISOString() }],
   };
+  if (isCod && !consumeCashOnDeliveryInventory(order, db.products, reservedQuantity)) {
+    res.status(409).json({ error: 'One or more items no longer have enough stock. Update your cart and try again.' });
+    return;
+  }
   db.orders!.push(order);
+  if (isCod) {
+    saveDb(db);
+    res.status(201).json({ order: publicOrder(order), statusToken, paymentMethod: 'cod' });
+    return;
+  }
   db.paymentAttempts!.push({
     id: crypto.randomUUID(),
     orderReference: order.reference,
@@ -2031,6 +2057,28 @@ app.post('/api/admin/orders', authMiddleware, (req: Request, res: Response) => {
   db.orders!.push(order);
   saveDb(db);
   res.status(201).json({ order });
+});
+
+app.post('/api/admin/orders/:reference/collect-cod', authMiddleware, (req: Request, res: Response) => {
+  db = loadDb();
+  const order = db.orders!.find((candidate) => candidate.reference === req.params.reference);
+  if (!order) {
+    res.status(404).json({ error: 'Order not found.' });
+    return;
+  }
+  const admin = res.locals.user as { username?: unknown; email?: unknown } | undefined;
+  const collectedBy = typeof admin?.username === 'string'
+    ? admin.username
+    : typeof admin?.email === 'string'
+      ? admin.email
+      : 'Administrator';
+  const error = markCodPaymentCollected(order, new Date().toISOString(), collectedBy);
+  if (error) {
+    res.status(409).json({ error });
+    return;
+  }
+  saveDb(db);
+  res.json({ order });
 });
 
 app.put('/api/admin/orders/:reference/fulfilment', authMiddleware, (req: Request, res: Response) => {

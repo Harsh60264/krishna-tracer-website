@@ -10,7 +10,7 @@ interface CheckoutPageProps {
   directItems?: CartEntry[];
   settings: WebsiteSettings;
   onNavigate: (path: string) => void;
-  onOrderCreated?: (statusToken: string, cartPurchase: boolean) => void;
+  onOrderCreated?: (statusToken: string, cartPurchase: boolean, paymentMethod: CheckoutPaymentMethod) => void;
 }
 
 interface CheckoutAttempt {
@@ -23,6 +23,8 @@ interface CashfreeOrderResult {
   paymentSessionId: string;
   mode: 'sandbox' | 'production';
 }
+
+type CheckoutPaymentMethod = 'cashfree' | 'cod';
 
 declare global {
   interface Window {
@@ -80,7 +82,10 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
   const [formError, setFormError] = useState('');
   const [loading, setLoading] = useState(false);
   const [paymentReady, setPaymentReady] = useState(false);
+  const [paymentAvailabilityLoaded, setPaymentAvailabilityLoaded] = useState(false);
+  const [paymentAvailabilityError, setPaymentAvailabilityError] = useState('');
   const [paymentMode, setPaymentMode] = useState<'sandbox' | 'production'>('sandbox');
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<CheckoutPaymentMethod>('cashfree');
   const [attempt, setAttempt] = useState<CheckoutAttempt | null>(null);
   const [updatedTotal, setUpdatedTotal] = useState<number | null>(null);
   const [priceReviewed, setPriceReviewed] = useState(false);
@@ -123,7 +128,9 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
     stock >= entry.quantity &&
     (!product.variants?.length || variant)
   );
-  const canPay = paymentReady && shippingConfigured && pinCodeValid && linesAvailable && pricesComplete && !loading && (priceReviewed || updatedTotal === null);
+  const canPay = (selectedPaymentMethod === 'cod' || paymentReady) &&
+    shippingConfigured && pinCodeValid && linesAvailable && pricesComplete &&
+    !loading && (priceReviewed || updatedTotal === null);
 
   useEffect(() => {
     setAttempt(getAttempt(attemptKey));
@@ -138,8 +145,12 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
       .then((data: { paymentReady: boolean; mode: 'sandbox' | 'production' }) => {
         setPaymentReady(data.paymentReady);
         setPaymentMode(data.mode);
+        setPaymentAvailabilityLoaded(true);
       })
-      .catch(() => setFormError('Could not verify online payment availability. Refresh and try again.'));
+      .catch(() => {
+        setPaymentAvailabilityLoaded(true);
+        setPaymentAvailabilityError('Could not verify online payment availability.');
+      });
   }, []);
 
   useEffect(() => {
@@ -157,6 +168,15 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
     setUpdatedTotal(null);
     setPriceReviewed(false);
     setCurrentCharges(null);
+    const nextAttempt = { idempotencyKey: crypto.randomUUID(), statusToken: crypto.randomUUID() };
+    setAttempt(nextAttempt);
+    sessionStorage.setItem(attemptKey, JSON.stringify(nextAttempt));
+  };
+
+  const selectPaymentMethod = (method: CheckoutPaymentMethod) => {
+    if (method === selectedPaymentMethod) return;
+    setSelectedPaymentMethod(method);
+    setFormError('');
     const nextAttempt = { idempotencyKey: crypto.randomUUID(), statusToken: crypto.randomUUID() };
     setAttempt(nextAttempt);
     sessionStorage.setItem(attemptKey, JSON.stringify(nextAttempt));
@@ -196,7 +216,7 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
     setFormError('');
     if (!validate()) return;
     if (!linesAvailable) {
-      setFormError('One or more items are unavailable or have insufficient stock. Update your cart before paying.');
+      setFormError('One or more items are unavailable or have insufficient stock. Update your cart before placing the order.');
       return;
     }
     if (!shippingConfigured) {
@@ -207,7 +227,7 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
       setFormError('Enter a valid 6-digit Indian PIN code.');
       return;
     }
-    if (!paymentReady) {
+    if (selectedPaymentMethod === 'cashfree' && !paymentReady) {
       setFormError('Online payment is not available yet. Please contact the store.');
       return;
     }
@@ -230,6 +250,7 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
           idempotencyKey: activeAttempt.idempotencyKey,
           statusToken: activeAttempt.statusToken,
           expectedTotal: total,
+          paymentMethod: selectedPaymentMethod,
         }),
       });
       const result = await response.json();
@@ -263,8 +284,15 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
         return;
       }
       if (!response.ok) throw new Error(result.error || 'Could not create your order.');
+      if (selectedPaymentMethod === 'cod') {
+        const codResult = result as { statusToken?: string };
+        if (!codResult.statusToken) throw new Error('The order was placed, but its confirmation link could not be opened. Check My Orders or contact the store.');
+        onOrderCreated?.(codResult.statusToken, cartPurchase, 'cod');
+        onNavigate(`/order-status/${encodeURIComponent(codResult.statusToken)}`);
+        return;
+      }
       const orderResult = result as CashfreeOrderResult;
-      onOrderCreated?.(orderResult.statusToken, cartPurchase);
+      onOrderCreated?.(orderResult.statusToken, cartPurchase, 'cashfree');
       await openCashfree(orderResult.paymentSessionId, orderResult.mode);
       setFormError('Checkout was closed before payment completed. Your details are saved; you can safely retry.');
     } catch (error) {
@@ -378,18 +406,51 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
               </label>
             )}
             {settings.shippingPolicy && <p className="mt-3 text-xs leading-relaxed text-[#352D2F]/70">{settings.shippingPolicy}</p>}
-            <div className="mt-4 flex items-start gap-3 rounded-lg bg-[#FFF8EE]/80 p-3">
-              <CreditCard className="mt-0.5 h-5 w-5 shrink-0 text-[#682D42]" />
-              <div>
-                <p className="text-sm font-semibold text-[#682D42]">Payment by Cashfree</p>
-                <p className="text-xs text-[#352D2F]/75">Payment will be handled through the provider’s hosted checkout.</p>
-                {paymentReady && paymentMode === 'sandbox' && <p className="mt-1 text-xs font-semibold text-amber-800">Test mode — no real charges.</p>}
-                {!paymentReady && <p className="mt-1 text-xs text-rose-800">Online payments are not configured. Please contact the store.</p>}
-              </div>
-            </div>
+            <fieldset className="mt-4 space-y-2 rounded-lg border border-[#B58A42]/30 bg-[#FFF8EE]/80 p-3">
+              <legend className="px-1 text-sm font-semibold text-[#682D42]">Payment method</legend>
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg p-2 hover:bg-[#F6DCE3]/30">
+                <input
+                  type="radio"
+                  name="checkout-payment-method"
+                  value="cashfree"
+                  checked={selectedPaymentMethod === 'cashfree'}
+                  onChange={() => selectPaymentMethod('cashfree')}
+                  className="mt-1 accent-[#682D42]"
+                />
+                <span>
+                  <span className="flex items-center gap-2 text-sm font-semibold text-[#682D42]"><CreditCard className="h-4 w-4" /> Online payment</span>
+                  <span className="mt-1 block text-xs text-[#352D2F]/75">
+                    {paymentAvailabilityError
+                      ? paymentAvailabilityError
+                      : !paymentAvailabilityLoaded
+                        ? 'Checking Cashfree availability…'
+                        : paymentReady
+                          ? 'Pay securely through Cashfree.'
+                          : 'Online payments are not configured. Please contact the store.'}
+                  </span>
+                  {paymentReady && paymentMode === 'sandbox' && <span className="mt-1 block text-xs font-semibold text-amber-800">Test mode — no real charges.</span>}
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg p-2 hover:bg-[#F6DCE3]/30">
+                <input
+                  type="radio"
+                  name="checkout-payment-method"
+                  value="cod"
+                  checked={selectedPaymentMethod === 'cod'}
+                  onChange={() => selectPaymentMethod('cod')}
+                  className="mt-1 accent-[#682D42]"
+                />
+                <span>
+                  <span className="text-sm font-semibold text-[#682D42]">Cash on Delivery</span>
+                  <span className="mt-1 block text-xs text-[#352D2F]/75">Pay when your order is delivered.</span>
+                </span>
+              </label>
+            </fieldset>
             {formError && <p role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs text-rose-800"><AlertCircle className="h-4 w-4 shrink-0" />{formError}</p>}
             <button type="submit" disabled={!canPay} className="mt-4 min-h-12 w-full rounded-lg bg-[#682D42] px-4 font-semibold text-[#FFF8EE] hover:bg-[#4F1E30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B58A42] disabled:cursor-not-allowed disabled:opacity-50">
-              {loading ? 'Starting secure payment…' : `Pay ${pricesComplete ? formatPrice(total) : '—'}`}
+              {loading
+                ? selectedPaymentMethod === 'cod' ? 'Placing order…' : 'Starting secure payment…'
+                : selectedPaymentMethod === 'cod' ? 'Place COD Order' : `Pay ${pricesComplete ? formatPrice(total) : '—'}`}
             </button>
             {linesAvailable && !pinCodeValid && <p className="mt-2 text-center text-xs text-[#352D2F]/70">Enter a valid 6-digit Indian PIN code to continue.</p>}
             <button type="button" onClick={() => onNavigate(directItems ? '/store' : '/cart')} className="mt-2 min-h-10 w-full text-sm text-[#682D42] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[#B58A42]">

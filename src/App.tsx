@@ -627,12 +627,14 @@ export default function App() {
                 })()}
                 settings={settings}
                 onNavigate={navigate}
-                onOrderCreated={(statusToken, cartPurchase) => {
+                onOrderCreated={(statusToken, cartPurchase, paymentMethod) => {
                   const retrySnapshot = sessionStorage.getItem('kt-retry-cart-snapshot');
                   if (cartPurchase) {
                     sessionStorage.setItem(`kt-clear-cart-on-payment-${statusToken}`, JSON.stringify(cart));
+                    if (paymentMethod === 'cod') handlePaymentVerified(statusToken);
                   } else if (retrySnapshot) {
                     sessionStorage.setItem(`kt-clear-cart-on-payment-${statusToken}`, retrySnapshot);
+                    if (paymentMethod === 'cod') handlePaymentVerified(statusToken);
                   }
                   sessionStorage.removeItem('kt-retry-cart-snapshot');
                 }}
