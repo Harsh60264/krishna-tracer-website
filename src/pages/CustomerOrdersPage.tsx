@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Circle, Clock3, LogOut, Mail, Package, Truck } from 'lucide-react';
 import type { FulfilmentStatus, StoreOrder } from '../types';
 import { apiResponseError, readJsonResponse } from '../utils/customerApi';
+import { CUSTOMER_AUTH_CHANGE_EVENT, getCustomerAuthChange, notifyCustomerAuthChange } from '../utils/customerAuthEvents';
 import {
   CUSTOMER_OTP_LENGTH,
   isValidCustomerOtp,
@@ -121,6 +122,20 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
   }, []);
 
   useEffect(() => {
+    const handleCustomerAuthChange = (event: Event) => {
+      if (getCustomerAuthChange(event) !== false) return;
+      setUser(null);
+      setAuthState('signedOut');
+      setOrders([]);
+      setOrder(null);
+      setCode('');
+      setCodeRequested(false);
+    };
+    window.addEventListener(CUSTOMER_AUTH_CHANGE_EVENT, handleCustomerAuthChange);
+    return () => window.removeEventListener(CUSTOMER_AUTH_CHANGE_EVENT, handleCustomerAuthChange);
+  }, []);
+
+  useEffect(() => {
     if (authState !== 'signedIn' || currentPath === '/account') return;
     let active = true;
     const load = async () => {
@@ -194,6 +209,7 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
       }
       setUser(data.user);
       setAuthState('signedIn');
+      notifyCustomerAuthChange(true);
       onNavigate(currentPath === '/account' ? '/my-orders' : currentPath);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Could not verify the email code.');
@@ -212,6 +228,7 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
       setCode('');
       setCodeRequested(false);
       setAuthState('signedOut');
+      notifyCustomerAuthChange(false);
       onNavigate('/account');
     } catch (error) {
       setPageError(error instanceof Error ? error.message : 'Could not sign out.');

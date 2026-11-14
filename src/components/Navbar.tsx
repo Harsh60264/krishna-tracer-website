@@ -1,7 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { Menu, X, MessageCircle, ExternalLink, ShoppingCart } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { LogOut, Menu, X, MessageCircle, ExternalLink, ShoppingCart, UserRound } from 'lucide-react';
 import { BrandLogo } from './Ornaments';
 import { createWhatsAppGeneralLink } from '../utils/whatsapp';
+import { apiResponseError, readJsonResponse } from '../utils/customerApi';
+import {
+  CUSTOMER_AUTH_CHANGE_EVENT,
+  getCustomerAuthChange,
+  notifyCustomerAuthChange,
+} from '../utils/customerAuthEvents';
 import type { WebsiteSettings } from '../types';
 
 interface NavbarProps {
@@ -13,6 +19,85 @@ interface NavbarProps {
 
 export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [customerSession, setCustomerSession] = useState<'checking' | 'signedOut' | 'signedIn' | 'unavailable'>('checking');
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  const [accountMenuError, setAccountMenuError] = useState('');
+  const accountControlRef = useRef<HTMLDivElement>(null);
+  const accountButtonRef = useRef<HTMLButtonElement>(null);
+  const customerSessionRequest = useRef(0);
+
+  const checkCustomerSession = useCallback(async () => {
+    const requestId = ++customerSessionRequest.current;
+    try {
+      const response = await fetch('/api/customer/auth/me');
+      if (requestId !== customerSessionRequest.current) return;
+      if (response.status === 401) {
+        setCustomerSession('signedOut');
+        return;
+      }
+      const data = await readJsonResponse<{
+        authenticated?: boolean;
+        user?: { id?: string; email?: string };
+      }>(response);
+      if (requestId !== customerSessionRequest.current) return;
+      if (!response.ok || !data) {
+        setCustomerSession('unavailable');
+        return;
+      }
+      if (data.authenticated === false) {
+        setCustomerSession('signedOut');
+      } else if (data.authenticated === true && data.user?.id && data.user.email) {
+        setCustomerSession('signedIn');
+      } else {
+        setCustomerSession('unavailable');
+      }
+    } catch {
+      if (requestId === customerSessionRequest.current) setCustomerSession('unavailable');
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkCustomerSession();
+    const handleCustomerAuthChange = (event: Event) => {
+      const authenticated = getCustomerAuthChange(event);
+      if (authenticated === false) {
+        customerSessionRequest.current += 1;
+        setCustomerSession('signedOut');
+        setAccountMenuOpen(false);
+      } else if (authenticated === true) {
+        void checkCustomerSession();
+      }
+    };
+    window.addEventListener(CUSTOMER_AUTH_CHANGE_EVENT, handleCustomerAuthChange);
+    return () => window.removeEventListener(CUSTOMER_AUTH_CHANGE_EVENT, handleCustomerAuthChange);
+  }, [checkCustomerSession, currentPath]);
+
+  useEffect(() => {
+    setAccountMenuOpen(false);
+    setAccountMenuError('');
+  }, [currentPath]);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !accountControlRef.current?.contains(event.target)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAccountMenuOpen(false);
+        accountButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [accountMenuOpen]);
 
   // Close mobile menu on resize to desktop
   useEffect(() => {
@@ -30,13 +115,38 @@ export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: Navb
     { name: 'Store', path: '/store' },
     { name: 'Our Story', path: '/our-story' },
     { name: 'Visit Us', path: '/visit-us' },
-    { name: 'My Account', path: '/account' },
   ];
 
   const handleLinkClick = (path: string) => {
     onNavigate(path);
     setMobileMenuOpen(false);
+    setAccountMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAccountClick = () => {
+    if (customerSession !== 'signedIn') {
+      handleLinkClick('/account');
+      return;
+    }
+    setAccountMenuError('');
+    setAccountMenuOpen((open) => !open);
+  };
+
+  const handleCustomerSignOut = async () => {
+    setSignOutBusy(true);
+    setAccountMenuError('');
+    try {
+      const response = await fetch('/api/customer/auth/logout', { method: 'POST' });
+      if (!response.ok) throw new Error(apiResponseError(null, response, 'Could not sign out.'));
+      notifyCustomerAuthChange(false);
+      setAccountMenuOpen(false);
+      onNavigate('/account');
+    } catch (error) {
+      setAccountMenuError(error instanceof Error ? error.message : 'Could not sign out. Please try again.');
+    } finally {
+      setSignOutBusy(false);
+    }
   };
 
   const whatsappUrl = createWhatsAppGeneralLink(settings.whatsappNumber);
@@ -77,9 +187,7 @@ export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: Navb
           {navLinks.map((link) => {
             const isActive = link.path === '/store'
               ? currentPath === '/store' || currentPath.startsWith('/store/') || currentPath === '/cart' || currentPath === '/checkout' || currentPath.startsWith('/order-status/')
-              : link.path === '/account'
-                ? currentPath === '/account' || currentPath === '/my-orders' || currentPath.startsWith('/track-order/') || currentPath.startsWith('/order-confirmation/')
-                : currentPath === link.path;
+              : currentPath === link.path;
             return (
               <button
                 key={link.path}
@@ -99,13 +207,46 @@ export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: Navb
           })}
         </div>
 
-        {/* Right Action (Desktop) */}
-        <div className="hidden lg:flex items-center gap-3">
+        <div className="flex items-center gap-1 lg:gap-3">
+          <div className="relative" ref={accountControlRef}>
+            <button
+              ref={accountButtonRef}
+              type="button"
+              onClick={handleAccountClick}
+              aria-label="My Account"
+              aria-expanded={accountMenuOpen}
+              aria-controls={accountMenuOpen && customerSession === 'signedIn' ? 'customer-account-menu' : undefined}
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#E8C0CC] bg-[#F6DCE3] text-[#682D42] transition-colors hover:bg-[#F0CAD5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B58A42] lg:h-10 lg:w-10"
+            >
+              <UserRound className="h-5 w-5" aria-hidden="true" />
+            </button>
+            {accountMenuOpen && customerSession === 'signedIn' && (
+              <div id="customer-account-menu" aria-label="My Account" className="absolute right-0 top-full z-50 mt-2 w-44 rounded-xl border border-[#B58A42]/40 bg-[#FFF8EE] p-2 shadow-lg">
+                <button
+                  type="button"
+                  onClick={() => handleLinkClick('/my-orders')}
+                  className="min-h-10 w-full rounded-lg px-3 text-left text-sm font-semibold text-[#682D42] hover:bg-[#F6DCE3]/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B58A42]"
+                >
+                  My Orders
+                </button>
+                <button
+                  type="button"
+                  disabled={signOutBusy}
+                  onClick={() => void handleCustomerSignOut()}
+                  className="inline-flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold text-[#682D42] hover:bg-[#F6DCE3]/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B58A42] disabled:opacity-60"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  Sign out
+                </button>
+                {accountMenuError && <p role="alert" className="px-3 py-2 text-xs text-rose-800">{accountMenuError}</p>}
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => handleLinkClick('/cart')}
             aria-label={`Cart${cartQuantity ? `, ${cartQuantity} items` : ''}`}
-            className="relative inline-flex min-h-10 min-w-10 items-center justify-center rounded-full text-[#682D42] hover:bg-[#F6DCE3]/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B58A42]"
+            className="relative inline-flex h-10 w-10 items-center justify-center rounded-full text-[#682D42] hover:bg-[#F6DCE3]/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B58A42]"
           >
             <ShoppingCart className="h-5 w-5" />
             {cartQuantity > 0 && <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-[#682D42] px-1 text-center text-[10px] leading-5 text-[#FFF8EE]">{cartQuantity > 99 ? '99+' : cartQuantity}</span>}
@@ -114,37 +255,25 @@ export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: Navb
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#B58A42]/80 bg-[#FFF8EE] text-[#682D42] text-xs font-semibold tracking-wide hover:bg-[#682D42] hover:text-[#FFF8EE] transition-all shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B58A42]"
+            className="hidden items-center gap-2 rounded-full border border-[#B58A42]/80 bg-[#FFF8EE] px-4 py-2 text-xs font-semibold tracking-wide text-[#682D42] shadow-xs transition-all hover:bg-[#682D42] hover:text-[#FFF8EE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B58A42] lg:inline-flex"
             aria-label="WhatsApp Us"
           >
             <MessageCircle className="w-3.5 h-3.5 text-emerald-600 fill-emerald-600/20" />
             <span>WhatsApp Us</span>
           </a>
-        </div>
-
-        {/* Mobile Hamburger Toggle */}
-        <div className="flex lg:hidden items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleLinkClick('/cart')}
-            aria-label={`Cart${cartQuantity ? `, ${cartQuantity} items` : ''}`}
-            className="relative inline-flex min-h-10 min-w-10 items-center justify-center rounded-full text-[#682D42] hover:bg-[#F6DCE3]/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B58A42]"
-          >
-            <ShoppingCart className="h-5 w-5" />
-            {cartQuantity > 0 && <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-[#682D42] px-1 text-center text-[10px] leading-5 text-[#FFF8EE]">{cartQuantity > 99 ? '99+' : cartQuantity}</span>}
-          </button>
           <a
             href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center p-2 rounded-full border border-[#B58A42]/50 text-[#682D42] bg-[#FFF8EE] text-xs"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#B58A42]/50 bg-[#FFF8EE] text-[#682D42] text-xs lg:hidden"
             aria-label="WhatsApp Us"
           >
             <MessageCircle className="w-4 h-4 text-emerald-600" />
           </a>
           <button
+            type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 rounded-lg text-[#682D42] hover:bg-[#F6DCE3]/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B58A42]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-[#682D42] hover:bg-[#F6DCE3]/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B58A42] lg:hidden"
             aria-expanded={mobileMenuOpen}
             aria-label="Toggle Navigation Menu"
           >
@@ -160,9 +289,7 @@ export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: Navb
             {navLinks.map((link) => {
               const isActive = link.path === '/store'
                 ? currentPath === '/store' || currentPath.startsWith('/store/') || currentPath === '/cart' || currentPath === '/checkout' || currentPath.startsWith('/order-status/')
-                : link.path === '/account'
-                  ? currentPath === '/account' || currentPath === '/my-orders' || currentPath.startsWith('/track-order/') || currentPath.startsWith('/order-confirmation/')
-                  : currentPath === link.path;
+                : currentPath === link.path;
               return (
                 <button
                   key={link.path}
