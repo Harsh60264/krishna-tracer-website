@@ -29,7 +29,7 @@ const defaultSettings: WebsiteSettings = {
   heroHeadline: 'Little details. Beautiful celebrations.',
   heroSupportingText: 'Wedding essentials, divine shringaar and festive décor — all in one place.',
   heroImage: '/assets/images/collections_hero_clean.jpg',
-  whatsappNumber: '+91 9911762728',
+  whatsappNumber: '+91 98912 99770',
   primaryCallNumber: '+91 98912 99770',
   secondaryCallNumber: '+91 99117 62720',
   address: '11/6A, Central Market,\nNear Verma Watch, Tilak Nagar,\nNew Delhi – 110018',
@@ -566,6 +566,7 @@ export default function App() {
                 selectedCategoryName={selectedCategoryName}
                 onSelectCategoryName={setSelectedCategoryName}
                 onShopNow={(product) => navigate(`/store/product/${encodeURIComponent(product.id)}/${encodeURIComponent(product.slug)}`)}
+                onAddToCart={addToCart}
                 onNavigateHome={() => navigate('/')}
               />
             )}
@@ -577,8 +578,17 @@ export default function App() {
                 <ProductDetailPage
                   product={product}
                   category={categories.find((category) => category.id === product.categoryId)}
-                  whatsappNumber={settings.whatsappNumber}
                   onBack={() => navigate('/store')}
+                  onAddToCart={addToCart}
+                  onContinueCheckout={(variantId, quantity) => {
+                    const params = new URLSearchParams({
+                      productId: product.id,
+                      quantity: String(quantity),
+                      direct: '1',
+                    });
+                    if (variantId) params.set('variantId', variantId);
+                    navigate(`/checkout?${params.toString()}`);
+                  }}
                 />
               ) : (
                 <NotFoundPage onNavigate={navigate} />

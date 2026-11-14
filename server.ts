@@ -175,7 +175,7 @@ function getInitialDatabase(): DatabaseSchema {
       heroHeadline: 'Little details. Beautiful celebrations.',
       heroSupportingText: 'Wedding essentials, divine shringaar and festive décor — all in one place.',
       heroImage: '/assets/images/hero_photography.jpg',
-      whatsappNumber: '+91 9911762728',
+      whatsappNumber: '+91 98912 99770',
       primaryCallNumber: '+91 98912 99770',
       secondaryCallNumber: '+91 99117 62720',
       address: '11/6A, Central Market,\nNear Verma Watch, Tilak Nagar,\nNew Delhi – 110018',
