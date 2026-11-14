@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { MessageCircle, X } from 'lucide-react';
 import type { Product, Category } from '../types';
 import { formatPrice, getProductPriceDisplay } from '../utils/pricing';
+import { createWhatsAppEnquiryLink } from '../utils/whatsapp';
 
 interface ProductCardProps {
   product: Product;
   category?: Category;
+  whatsappNumber: string;
   onShopNow: (product: Product) => void;
   onAddToCart: (product: Product, variantId: string | undefined, quantity: number) => boolean;
 }
@@ -51,7 +53,7 @@ function ProductPrices({ product }: { product: Product }) {
   );
 }
 
-export function ProductCard({ product, category, onShopNow, onAddToCart }: ProductCardProps) {
+export function ProductCard({ product, category, whatsappNumber, onShopNow, onAddToCart }: ProductCardProps) {
   const [optionDialogOpen, setOptionDialogOpen] = useState(false);
   const [selectedVariantId, setSelectedVariantId] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -64,6 +66,7 @@ export function ProductCard({ product, category, onShopNow, onAddToCart }: Produ
     (variants.length ? availableVariant : (product.stockQuantity ?? 0) >= minimumQuantity);
   const unavailableText = availability ? '' : 'Currently unavailable';
   const productUrl = `/store/product/${encodeURIComponent(product.id)}/${encodeURIComponent(product.slug)}`;
+  const enquiryUrl = createWhatsAppEnquiryLink(whatsappNumber, product.name, product.id);
 
   useEffect(() => {
     if (!optionDialogOpen) return;
@@ -167,6 +170,16 @@ export function ProductCard({ product, category, onShopNow, onAddToCart }: Produ
             Add to Cart
           </button>
         </div>
+        <a
+          href={enquiryUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Enquire about ${product.name} on WhatsApp`}
+          className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#9BCFA9] bg-[#EAF7EE] px-3 text-xs font-semibold text-[#176B3A] transition-colors hover:bg-[#DDF1E3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#176B3A] sm:text-sm"
+        >
+          <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Enquiry on WhatsApp</span>
+        </a>
       </div>
 
       {optionDialogOpen && (

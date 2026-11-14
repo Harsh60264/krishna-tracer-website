@@ -286,6 +286,7 @@ export function CollectionsPage({
                   key={prod.id}
                   product={prod}
                   category={cat}
+                  whatsappNumber={settings.whatsappNumber}
                   onShopNow={onShopNow}
                   onAddToCart={onAddToCart}
                 />
