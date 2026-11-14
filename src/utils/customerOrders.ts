@@ -4,7 +4,7 @@ import type {
   Product,
   StoreOrder,
 } from '../types';
-import { isValidIndianPinCode } from './delivery';
+import { isValidIndianPinCode } from './delivery.js';
 
 export interface CustomerIdentity {
   id: string;
