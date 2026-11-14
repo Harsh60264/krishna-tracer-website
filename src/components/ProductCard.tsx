@@ -26,25 +26,27 @@ function ProductPrices({ product }: { product: Product }) {
   if (!lowest) return <p className="text-[11px] text-[#352D2F]/65">Price unavailable</p>;
 
   return (
-    <div className="mt-1 flex min-h-7 flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
-      {lowest.salePrice !== undefined && lowest.discountPercent > 0 && (
-        <span className="text-[10px] text-[#352D2F]/60 line-through sm:text-xs">
-          {formatPrice(lowest.regularPrice)}
-        </span>
-      )}
-      <span className="font-serif text-sm font-bold text-[#682D42] sm:text-base">
+    <div className="mt-1 flex min-h-7 flex-wrap items-baseline justify-start gap-x-2 gap-y-1">
+      <span className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap font-serif text-base font-bold text-[#682D42] sm:text-lg">
         {highest > lowest.sellingPrice ? 'From ' : ''}
         {formatPrice(lowest.sellingPrice)}
         {highest > lowest.sellingPrice && ` – ${formatPrice(highest)}`}
+        {product.sellingUnit && (
+          <span className="font-sans text-xs font-medium text-[#352D2F]/75">
+            per {product.sellingUnit}
+          </span>
+        )}
       </span>
       {lowest.discountPercent > 0 && (
-        <span className="rounded-full bg-[#F6DCE3] px-1.5 py-0.5 text-[9px] font-semibold text-[#682D42]">
-          {lowest.discountPercent}% OFF
+        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+          <span className="text-[10px] text-[#352D2F]/60 line-through sm:text-xs">
+            {formatPrice(lowest.regularPrice)}
+          </span>
+          <span className="rounded-full bg-[#F6DCE3]/80 px-1.5 py-0.5 text-[9px] font-semibold text-[#682D42]">
+            {lowest.discountPercent}% OFF
+          </span>
         </span>
       )}
-      <span className="w-full text-[10px] text-[#352D2F]/70">
-        / {product.sellingUnit || 'unit'}
-      </span>
     </div>
   );
 }
@@ -125,16 +127,16 @@ export function ProductCard({ product, category, onShopNow, onAddToCart }: Produ
         />
       </a>
 
-      <div className="flex flex-1 flex-col p-2.5 text-center sm:p-4 lg:p-5">
+      <div className="flex flex-1 flex-col p-2.5 text-left sm:p-4 lg:p-5">
         <div className="min-w-0">
-          {category && <p className="mb-0.5 hidden truncate text-[9px] uppercase tracking-wide text-[#B58A42] sm:block">{category.name}</p>}
+          {category && <p className="mb-0.5 truncate text-[10px] tracking-wide text-[#B58A42] sm:text-xs">{category.name}</p>}
           <a
             href={productUrl}
             onClick={(event) => {
               event.preventDefault();
               onShopNow(product);
             }}
-            className="line-clamp-2 min-h-10 w-full font-serif text-sm font-bold leading-snug text-[#682D42] hover:text-[#B58A42] focus-visible:outline-2 focus-visible:outline-[#B58A42] sm:min-h-7 sm:text-lg lg:text-xl"
+            className="line-clamp-2 min-h-10 w-full font-serif text-base font-bold leading-snug text-[#682D42] hover:text-[#B58A42] focus-visible:outline-2 focus-visible:outline-[#B58A42] sm:min-h-7 sm:text-lg lg:text-xl"
           >
             {product.name}
           </a>
