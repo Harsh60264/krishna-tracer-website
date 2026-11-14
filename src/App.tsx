@@ -20,6 +20,7 @@ import { CartPage } from './pages/CartPage';
 import { OrderStatusPage } from './pages/OrderStatusPage';
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { CustomerOrdersPage } from './pages/CustomerOrdersPage';
 import { DEFAULT_PRIVACY_POLICY } from './utils/privacyPolicy';
 import type { CartEntry, Category, Product, WebsiteSettings } from './types';
 import { getProductPriceDisplay } from './utils/pricing';
@@ -486,6 +487,11 @@ export default function App() {
   const isAdminRoute = !isAdminRecoveryRoute && (currentPath === '/admin' || currentPath.startsWith('/admin/'));
   const isProductRoute = /^\/store\/product\/[^/]+\/[^/]+$/.test(currentPath);
   const isOrderStatusRoute = /^\/order-status\/[^/]+$/.test(currentPath);
+  const isCustomerOrdersRoute =
+    currentPath === '/account' ||
+    currentPath === '/my-orders' ||
+    /^\/order-confirmation\/[^/]+$/.test(currentPath) ||
+    /^\/track-order\/[^/]+$/.test(currentPath);
   const isKnownPublicRoute =
     currentPath === '/' ||
     currentPath === '/collections' ||
@@ -494,6 +500,7 @@ export default function App() {
     currentPath === '/checkout' ||
     currentPath === '/cart' ||
     isOrderStatusRoute ||
+    isCustomerOrdersRoute ||
     currentPath === '/our-story' ||
     currentPath === '/visit-us' ||
     currentPath === '/privacy-policy';
@@ -548,6 +555,9 @@ export default function App() {
           <main className="relative flex-1">
             {cartNotice && <div role="status" className="fixed right-4 top-24 z-[60] rounded-lg border border-[#B58A42]/60 bg-[#FFF8EE] px-4 py-3 text-sm font-medium text-[#682D42] shadow-lg">{cartNotice}</div>}
             {hangingDecorationPage && <HangingDecorations page={hangingDecorationPage} />}
+            {isCustomerOrdersRoute && (
+              <CustomerOrdersPage currentPath={currentPath} onNavigate={navigate} />
+            )}
             {currentPath === '/' && (
               <HomePage
                 categories={categories}

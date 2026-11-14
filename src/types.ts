@@ -133,14 +133,20 @@ export type PaymentStatus =
 export type FulfilmentStatus =
   | 'New'
   | 'Processing'
+  | 'Packed'
   | 'Shipped'
+  | 'Out for delivery'
   | 'Delivered'
   | 'Cancelled';
+
+export type OrderSource = 'Website' | 'WhatsApp';
 
 export interface StoreOrder {
   reference: string;
   createdAt: string;
   updatedAt: string;
+  source?: OrderSource;
+  customerUserId?: string;
   statusTokenHash: string;
   idempotencyKey: string;
   productId: string;

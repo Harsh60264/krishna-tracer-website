@@ -29,6 +29,8 @@ The existing local catalog and records remain in `data/database.json`. Do not re
 6. If using Supabase Auth for admin sign-in, in Supabase **Authentication → URL Configuration**, set the Site URL to the production origin and add `https://krishna-tracer.vercel.app/admin/reset-password` to the allowed redirect URLs. Admins can request a recovery email at `/admin/forgot-password`; reset links return to the production password-reset page.
 7. Configure Cashfree sandbox environment variables as described below, then add the webhook URL `https://<your-domain>/api/webhooks/cashfree` in Cashfree.
 
+Customer sign-in uses 8-digit Supabase email codes and separate HTTP-only cookies; it does not grant admin access. Verify production email delivery after deployment.
+
 The Supabase database is the durable source of truth. Writes use a revision-checked transaction and synchronously update the relational tables, including stock reservations and payment records, so concurrent server instances cannot both reserve the same inventory snapshot. Public browser requests do not receive order/customer data or direct database credentials. Product media uploads use the service-role API and the public read-only `product-media` bucket.
 
 ## Products, shipping and Cashfree

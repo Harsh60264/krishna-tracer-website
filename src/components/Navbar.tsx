@@ -30,6 +30,7 @@ export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: Navb
     { name: 'Store', path: '/store' },
     { name: 'Our Story', path: '/our-story' },
     { name: 'Visit Us', path: '/visit-us' },
+    { name: 'My Account', path: '/account' },
   ];
 
   const handleLinkClick = (path: string) => {
@@ -76,7 +77,9 @@ export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: Navb
           {navLinks.map((link) => {
             const isActive = link.path === '/store'
               ? currentPath === '/store' || currentPath.startsWith('/store/') || currentPath === '/cart' || currentPath === '/checkout' || currentPath.startsWith('/order-status/')
-              : currentPath === link.path;
+              : link.path === '/account'
+                ? currentPath === '/account' || currentPath === '/my-orders' || currentPath.startsWith('/track-order/') || currentPath.startsWith('/order-confirmation/')
+                : currentPath === link.path;
             return (
               <button
                 key={link.path}
@@ -157,7 +160,9 @@ export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: Navb
             {navLinks.map((link) => {
               const isActive = link.path === '/store'
                 ? currentPath === '/store' || currentPath.startsWith('/store/') || currentPath === '/cart' || currentPath === '/checkout' || currentPath.startsWith('/order-status/')
-                : currentPath === link.path;
+                : link.path === '/account'
+                  ? currentPath === '/account' || currentPath === '/my-orders' || currentPath.startsWith('/track-order/') || currentPath.startsWith('/order-confirmation/')
+                  : currentPath === link.path;
               return (
                 <button
                   key={link.path}

@@ -1622,7 +1622,12 @@ export function AdminPage({
         )}
 
         {/* TAB 3: WEBSITE SETTINGS */}
-        {activeTab === 'orders' && <AdminOrders />}
+        {activeTab === 'orders' && (
+          <AdminOrders
+            products={products}
+            defaultDeliveryCharge={settings.shippingCharge ?? 0}
+          />
+        )}
 
         {activeTab === 'settings' && (
           <div className="w-full min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">

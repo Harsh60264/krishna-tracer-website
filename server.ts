@@ -8,9 +8,21 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import crypto from 'crypto';
-import type { DeliveryAddress, FulfilmentStatus, PaymentStatus, ProductVariant, StoreOrder } from './src/types';
+import type { DeliveryAddress, PaymentStatus, ProductVariant, StoreOrder } from './src/types';
 import { DEFAULT_PRIVACY_POLICY } from './src/utils/privacyPolicy.js';
 import { isValidIndianPinCode } from './src/utils/delivery.js';
+import {
+  applyFulfilmentUpdate,
+  attachOrdersToCustomer,
+  createWhatsAppOrder,
+  customerOrderForIdentity,
+  type CustomerIdentity,
+  type WhatsAppOrderRequest,
+} from './src/utils/customerOrders.js';
+import {
+  createSupabaseOtpVerificationRequest,
+  isValidCustomerOtp,
+} from './src/utils/customerOtp.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -682,6 +694,7 @@ function publicOrder(order: StoreOrder) {
   const {
     statusTokenHash: _statusTokenHash,
     idempotencyKey: _idempotencyKey,
+    customerUserId: _customerUserId,
     productId: _productId,
     variantId: _variantId,
     providerOrderId: _providerOrderId,
@@ -884,6 +897,92 @@ function setSupabaseSessionCookies(
     ...cookieOptions,
     maxAge: 30 * 24 * 60 * 60 * 1000,
   });
+}
+
+interface SupabaseCustomerSession {
+  access_token: string;
+  refresh_token: string;
+  expires_in?: number;
+}
+
+function setCustomerSessionCookies(res: Response, session: SupabaseCustomerSession): void {
+  const cookieOptions = {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: process.env.NODE_ENV === 'production' || process.env.VERCEL === '1',
+    path: '/',
+  };
+  res.cookie('customer_access_token', session.access_token, {
+    ...cookieOptions,
+    maxAge: Math.max(60, session.expires_in || 3600) * 1000,
+  });
+  res.cookie('customer_refresh_token', session.refresh_token, {
+    ...cookieOptions,
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+  });
+}
+
+function clearCustomerSessionCookies(res: Response): void {
+  const options = {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: process.env.NODE_ENV === 'production' || process.env.VERCEL === '1',
+    path: '/',
+  };
+  res.clearCookie('customer_access_token', options);
+  res.clearCookie('customer_refresh_token', options);
+}
+
+async function getSupabaseCustomer(
+  token: string,
+  config: ReturnType<typeof getSupabaseConfig>,
+): Promise<CustomerIdentity | null> {
+  const response = await fetch(`${config.url}/auth/v1/user`, {
+    headers: { apikey: config.anonKey, Authorization: `Bearer ${token}` },
+  });
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new Error(`Supabase customer verification failed (${response.status}).`);
+  const user = await response.json() as {
+    id?: string;
+    email?: string;
+    email_confirmed_at?: string | null;
+    confirmed_at?: string | null;
+  };
+  const email = user.email?.trim().toLowerCase();
+  if (!user.id || !email || !(user.email_confirmed_at || user.confirmed_at)) return null;
+  return { id: user.id, email };
+}
+
+async function getAuthenticatedCustomer(
+  req: Request,
+  res: Response,
+): Promise<CustomerIdentity | null> {
+  const config = getSupabaseConfig();
+  const accessToken = req.cookies?.customer_access_token;
+  if (accessToken) {
+    const identity = await getSupabaseCustomer(accessToken, config);
+    if (identity) return identity;
+  }
+
+  const refreshToken = req.cookies?.customer_refresh_token;
+  if (!refreshToken) return null;
+  const response = await fetch(`${config.url}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST',
+    headers: { apikey: config.anonKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  });
+  if (!response.ok) {
+    clearCustomerSessionCookies(res);
+    return null;
+  }
+  const session = await response.json() as SupabaseCustomerSession;
+  const identity = await getSupabaseCustomer(session.access_token, config);
+  if (!identity) {
+    clearCustomerSessionCookies(res);
+    return null;
+  }
+  setCustomerSessionCookies(res, session);
+  return identity;
 }
 
 type EnvironmentAdminConfig =
@@ -1319,6 +1418,146 @@ app.get('/api/auth/me', async (req: Request, res: Response) => {
   }
 });
 
+app.post('/api/customer/auth/otp', async (req: Request, res: Response) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ error: 'Enter a valid email address.' });
+    return;
+  }
+  try {
+    const config = getSupabaseConfig();
+    const response = await fetch(`${config.url}/auth/v1/otp`, {
+      method: 'POST',
+      headers: { apikey: config.anonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, create_user: true }),
+    });
+    if (!response.ok) {
+      res.status(response.status === 429 ? 429 : 503).json({
+        error: 'The email code could not be sent right now. Please try again later.',
+      });
+      return;
+    }
+    res.json({ message: 'If this address can receive sign-in mail, a code has been sent.' });
+  } catch {
+    console.error('Supabase customer OTP request is unavailable.');
+    res.status(503).json({ error: 'Customer email sign-in is temporarily unavailable.' });
+  }
+});
+
+app.post('/api/customer/auth/verify', async (req: Request, res: Response) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (
+    email.length > 320 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    !isValidCustomerOtp(token)
+  ) {
+    res.status(400).json({ error: 'Enter a valid email and 8-digit code.' });
+    return;
+  }
+  try {
+    const config = getSupabaseConfig();
+    const response = await fetch(`${config.url}/auth/v1/verify`, {
+      ...createSupabaseOtpVerificationRequest(email, token, config.anonKey),
+    });
+    if (!response.ok) {
+      res.status(401).json({ error: 'The email code is invalid or expired.' });
+      return;
+    }
+    const session = await response.json() as SupabaseCustomerSession;
+    if (!session.access_token || !session.refresh_token) {
+      res.status(503).json({ error: 'Customer sign-in could not be completed. Please request a new code.' });
+      return;
+    }
+    const identity = await getSupabaseCustomer(session.access_token, config);
+    if (!identity || identity.email !== email) {
+      res.status(401).json({ error: 'The email code is invalid or expired.' });
+      return;
+    }
+    setCustomerSessionCookies(res, session);
+    res.json({ user: identity });
+  } catch {
+    console.error('Supabase customer code verification failed.');
+    res.status(503).json({ error: 'Customer sign-in is temporarily unavailable.' });
+  }
+});
+
+app.get('/api/customer/auth/me', async (req: Request, res: Response) => {
+  try {
+    const user = await getAuthenticatedCustomer(req, res);
+    if (!user) {
+      res.status(401).json({ authenticated: false });
+      return;
+    }
+    res.json({ authenticated: true, user });
+  } catch {
+    console.error('Supabase customer session check failed.');
+    res.status(503).json({ authenticated: false, error: 'Customer session check is unavailable.' });
+  }
+});
+
+app.post('/api/customer/auth/logout', async (req: Request, res: Response) => {
+  const token = req.cookies?.customer_access_token;
+  if (token) {
+    try {
+      const config = getSupabaseConfig();
+      const response = await fetch(`${config.url}/auth/v1/logout?scope=local`, {
+        method: 'POST',
+        headers: { apikey: config.anonKey, Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok && response.status !== 401) {
+        console.error(`Supabase customer logout returned ${response.status}.`);
+      }
+    } catch {
+      console.error('Supabase customer logout request failed.');
+    }
+  }
+  clearCustomerSessionCookies(res);
+  res.json({ success: true });
+});
+
+app.get('/api/customer/orders', async (req: Request, res: Response) => {
+  try {
+    const identity = await getAuthenticatedCustomer(req, res);
+    if (!identity) {
+      res.status(401).json({ error: 'Customer sign-in is required.' });
+      return;
+    }
+    db = loadDb();
+    const linked = attachOrdersToCustomer(db.orders || [], identity);
+    if (linked.linked) saveDb(db);
+    res.json({
+      orders: [...linked.orders]
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map(publicOrder),
+    });
+  } catch {
+    console.error('Customer order lookup failed.');
+    res.status(503).json({ error: 'Customer orders are temporarily unavailable.' });
+  }
+});
+
+app.get('/api/customer/orders/:reference', async (req: Request, res: Response) => {
+  try {
+    const identity = await getAuthenticatedCustomer(req, res);
+    if (!identity) {
+      res.status(401).json({ error: 'Customer sign-in is required.' });
+      return;
+    }
+    db = loadDb();
+    const result = customerOrderForIdentity(db.orders || [], req.params.reference, identity);
+    if (result.linked) saveDb(db);
+    if (!result.order) {
+      res.status(404).json({ error: 'Order not found for this customer.' });
+      return;
+    }
+    res.json({ order: publicOrder(result.order) });
+  } catch {
+    console.error('Customer order lookup failed.');
+    res.status(503).json({ error: 'Customer order details are temporarily unavailable.' });
+  }
+});
+
 // --- Public Endpoints ---
 app.get('/api/public/data', (_req: Request, res: Response) => {
   db = loadDb();
@@ -1617,6 +1856,7 @@ app.post('/api/public/orders', async (req: Request, res: Response) => {
     reference,
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
+    source: 'Website',
     statusTokenHash,
     idempotencyKey,
     productId: orderItems[0].productId,
@@ -1758,43 +1998,55 @@ app.get('/api/admin/data', authMiddleware, (_req: Request, res: Response) => {
 });
 
 app.get('/api/admin/orders', authMiddleware, (_req: Request, res: Response) => {
-    db = loadDb();
-    res.json({ orders: [...db.orders!].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) });
-  });
+  db = loadDb();
+  res.json({ orders: [...db.orders!].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) });
+});
+
+app.post('/api/admin/orders', authMiddleware, (req: Request, res: Response) => {
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    res.status(400).json({ error: 'Enter valid confirmed WhatsApp order details.' });
+    return;
+  }
+  db = loadDb();
+  const now = new Date().toISOString();
+  let reference: string;
+  do {
+    reference = `KT-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+  } while (db.orders!.some((order) => order.reference === reference));
+
+  let order: StoreOrder;
+  try {
+    order = createWhatsAppOrder(req.body as WhatsAppOrderRequest, db.products, {
+      reference,
+      at: now,
+      statusTokenHash: crypto.createHash('sha256').update(crypto.randomUUID()).digest('hex'),
+      idempotencyKey: `whatsapp:${crypto.randomUUID()}`,
+    });
+  } catch (error) {
+    res.status(400).json({
+      error: error instanceof Error ? error.message : 'Enter valid confirmed WhatsApp order details.',
+    });
+    return;
+  }
+  db.orders!.push(order);
+  saveDb(db);
+  res.status(201).json({ order });
+});
 
 app.put('/api/admin/orders/:reference/fulfilment', authMiddleware, (req: Request, res: Response) => {
-    db = loadDb();
-    const order = db.orders!.find((candidate) => candidate.reference === req.params.reference);
-    const allowed: FulfilmentStatus[] = ['New', 'Processing', 'Shipped', 'Delivered', 'Cancelled'];
-    const { status, courier, trackingNumber, note } = req.body as {
-      status?: FulfilmentStatus;
-      courier?: string;
-      trackingNumber?: string;
-      note?: string;
-    };
-    if (!order) {
-      res.status(404).json({ error: 'Order not found.' });
-      return;
-    }
-    if (!allowed.includes(status as FulfilmentStatus)) {
-      res.status(400).json({ error: 'Invalid fulfilment status.' });
-      return;
-    }
-    if (status === 'Cancelled' && order.paymentStatus === 'PAID') {
-      res.status(400).json({ error: 'Paid orders cannot be cancelled here; issue any refund through Cashfree first.' });
-      return;
-    }
-    if (order.paymentStatus !== 'PAID' && !['New', 'Cancelled'].includes(status!)) {
-      res.status(400).json({ error: 'Only provider-verified paid orders can be processed or shipped.' });
-      return;
-    }
-    order.fulfilmentStatus = status!;
-    order.courier = typeof courier === 'string' ? courier.trim().slice(0, 100) : order.courier;
-    order.trackingNumber = typeof trackingNumber === 'string' ? trackingNumber.trim().slice(0, 100) : order.trackingNumber;
-    order.statusHistory.push({ status: status!, at: new Date().toISOString(), note: typeof note === 'string' ? note.trim().slice(0, 250) : undefined });
-    order.updatedAt = new Date().toISOString();
-    saveDb(db);
-    res.json({ order });
+  db = loadDb();
+  const order = db.orders!.find((candidate) => candidate.reference === req.params.reference);
+  if (!order) {
+    res.status(404).json({ error: 'Order not found.' });
+    return;
+  }
+  const error = applyFulfilmentUpdate(order, req.body || {}, new Date().toISOString());
+  if (error) {
+    res.status(400).json({ error });
+    return;
+  }
+  saveDb(db);
+  res.json({ order });
 });
 
 // Product Mutations
@@ -2259,6 +2511,10 @@ function isKnownClientRoute(pathname: string): boolean {
     pathname === '/store' ||
     pathname === '/checkout' ||
     /^\/order-status\/[^/]+$/.test(pathname) ||
+    pathname === '/account' ||
+    pathname === '/my-orders' ||
+    /^\/order-confirmation\/[^/]+$/.test(pathname) ||
+    /^\/track-order\/[^/]+$/.test(pathname) ||
     pathname === '/our-story' ||
     pathname === '/visit-us' ||
     pathname === '/privacy-policy' ||
