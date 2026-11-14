@@ -11,7 +11,6 @@ interface CollectionsPageProps {
   selectedCategoryName?: string | null;
   onSelectCategoryName?: (name: string | null) => void;
   onShopNow: (product: Product) => void;
-  onAddToCart: (product: Product, variantId: string | undefined, quantity: number) => boolean;
   onNavigateHome: () => void;
 }
 
@@ -22,7 +21,6 @@ export function CollectionsPage({
   selectedCategoryName,
   onSelectCategoryName,
   onShopNow,
-  onAddToCart,
   onNavigateHome,
 }: CollectionsPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -286,8 +284,8 @@ export function CollectionsPage({
                   key={prod.id}
                   product={prod}
                   category={cat}
+                  whatsappNumber={settings.whatsappNumber}
                   onShopNow={onShopNow}
-                  onAddToCart={onAddToCart}
                 />
               );
             })}
