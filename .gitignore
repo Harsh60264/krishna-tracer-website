@@ -12,5 +12,6 @@ coverage/
 *.orig
 .env*
 !.env.example
+/.env.local
 data/*.json
 public/uploads/
