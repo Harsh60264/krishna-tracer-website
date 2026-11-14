@@ -10,6 +10,7 @@ import multer from 'multer';
 import crypto from 'crypto';
 import type { DeliveryAddress, FulfilmentStatus, PaymentStatus, ProductVariant, StoreOrder } from './src/types';
 import { DEFAULT_PRIVACY_POLICY } from './src/utils/privacyPolicy.js';
+import { isValidIndianPinCode } from './src/utils/delivery.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -671,7 +672,7 @@ function isValidDeliveryAddress(address: DeliveryAddress): boolean {
     typeof address.mobile === 'string' && address.mobile.replace(/\D/g, '').length >= 10 && address.mobile.replace(/\D/g, '').length <= 13 &&
     (!address.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.email)) &&
     typeof address.address === 'string' && address.address.trim().length >= 5 &&
-    typeof address.pinCode === 'string' && /^\d{6}$/.test(address.pinCode) &&
+    typeof address.pinCode === 'string' && isValidIndianPinCode(address.pinCode) &&
     typeof address.city === 'string' && address.city.trim().length >= 2 &&
     typeof address.state === 'string' && address.state.trim().length >= 2
   );
@@ -1345,12 +1346,13 @@ app.get('/api/public/data', (_req: Request, res: Response) => {
     };
   });
 
+  const publicSettings = safeWebsiteSettings();
+  delete publicSettings.serviceablePinCodes;
   res.json({
     categories: visibleCategories,
     products: visibleProducts,
     settings: {
-      ...safeWebsiteSettings(),
-      serviceablePinCodes: db.settings.serviceablePinCodes || [],
+      ...publicSettings,
       shippingCharge: db.settings.shippingCharge,
       freeShippingThreshold: db.settings.freeShippingThreshold ?? null,
     },
@@ -1361,7 +1363,6 @@ app.get('/api/public/commerce', (_req: Request, res: Response) => {
   db = loadDb();
   const config = getCashfreeConfig();
   const shippingConfigured = Boolean(
-    db.settings.serviceablePinCodes?.length &&
     Number.isFinite(db.settings.shippingCharge) &&
     (db.settings.shippingCharge ?? -1) >= 0
   );
@@ -1498,7 +1499,6 @@ app.post('/api/public/orders', async (req: Request, res: Response) => {
   }
 
   const shippingConfigured = Boolean(
-    db.settings.serviceablePinCodes?.length &&
     Number.isFinite(db.settings.shippingCharge) &&
     (db.settings.shippingCharge ?? -1) >= 0
   );
@@ -1506,12 +1506,6 @@ app.post('/api/public/orders', async (req: Request, res: Response) => {
     res.status(503).json({ error: 'Delivery settings are not configured. Please contact the store.' });
     return;
   }
-  const serviceablePinCodes = db.settings.serviceablePinCodes!.map((code) => code.trim());
-  if (!serviceablePinCodes.includes(address!.pinCode)) {
-    res.status(400).json({ error: 'We cannot deliver to this PIN code yet. Please contact the store for assistance.' });
-    return;
-  }
-
   const visibleCategoryIds = new Set(db.categories.filter((category) => category.isVisible).map((category) => category.id));
   const mergedItems = new Map<string, { productId: string; variantId?: string; quantity: number; expectedUnitPrice?: number }>();
   for (const requested of items) {
@@ -2157,14 +2151,6 @@ app.put('/api/admin/settings', authMiddleware, (req: Request, res: Response) => 
     return;
   }
   if (
-    newSettings.serviceablePinCodes !== undefined &&
-    (!Array.isArray(newSettings.serviceablePinCodes) ||
-      newSettings.serviceablePinCodes.some((code) => typeof code !== 'string' || !/^\d{6}$/.test(code.trim())))
-  ) {
-    res.status(400).json({ error: 'Delivery PIN codes must be valid six-digit codes.' });
-    return;
-  }
-  if (
     newSettings.shippingCharge !== undefined &&
     (!Number.isFinite(newSettings.shippingCharge) || Number(newSettings.shippingCharge) < 0)
   ) {
@@ -2178,7 +2164,7 @@ app.put('/api/admin/settings', authMiddleware, (req: Request, res: Response) => 
     res.status(400).json({ error: 'Free-shipping threshold must be a non-negative amount.' });
     return;
   }
-  const shippingSettingsChanged = ['serviceablePinCodes', 'shippingCharge', 'freeShippingThreshold', 'pickupEnabled']
+  const shippingSettingsChanged = ['shippingCharge', 'freeShippingThreshold', 'pickupEnabled']
     .some((key) => JSON.stringify(newSettings[key]) !== JSON.stringify(db.settings[key as keyof DatabaseSchema['settings']]));
   if (shippingSettingsChanged && hasActiveInventoryReservation()) {
     res.status(409).json({ error: 'Delivery rules cannot change while a payment is active. Retry after the checkout reservation expires.' });

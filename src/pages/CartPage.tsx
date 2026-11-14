@@ -23,8 +23,7 @@ export function CartPage({ cart, products, settings, onChangeQuantity, onRemove,
   });
   const pricesComplete = lines.length > 0 && lines.every((line) => line.price);
   const subtotal = lines.reduce((total, line) => total + (line.price?.sellingPrice || 0) * line.entry.quantity, 0);
-  const shippingConfigured = settings.serviceablePinCodes?.length &&
-    Number.isFinite(settings.shippingCharge) &&
+  const shippingConfigured = Number.isFinite(settings.shippingCharge) &&
     (settings.shippingCharge ?? -1) >= 0;
   const deliveryCharge = pricesComplete && shippingConfigured
     ? settings.freeShippingThreshold != null && subtotal >= settings.freeShippingThreshold

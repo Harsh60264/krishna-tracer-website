@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ArrowLeft, CreditCard } from 'lucide-react';
 import type { CartEntry, DeliveryAddress, Product, WebsiteSettings } from '../types';
 import { formatPrice, getProductPriceDisplay, type PriceDisplay } from '../utils/pricing';
+import { isValidIndianPinCode } from '../utils/delivery';
 
 interface CheckoutPageProps {
   products: Product[];
@@ -104,7 +105,6 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
   const subtotal = currentCharges?.subtotal ?? calculatedSubtotal;
   const tax = currentCharges?.taxAmount ?? calculatedTax;
   const shippingConfigured = Boolean(
-    settings.serviceablePinCodes?.length &&
     Number.isFinite(settings.shippingCharge) &&
     (settings.shippingCharge ?? -1) >= 0
   );
@@ -115,7 +115,7 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
     : null;
   const deliveryCharge = currentCharges?.deliveryCharge ?? calculatedDeliveryCharge;
   const total = currentCharges?.total ?? (deliveryCharge === null ? subtotal + tax : subtotal + deliveryCharge + tax);
-  const pinCodeServed = Boolean(settings.serviceablePinCodes?.includes(address.pinCode));
+  const pinCodeValid = isValidIndianPinCode(address.pinCode);
   const linesAvailable = lines.length > 0 && lines.every(({ entry, product, variant, price, stock }) =>
     product.onlinePurchaseEnabled &&
     product.onlinePurchaseConfigured &&
@@ -123,7 +123,7 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
     stock >= entry.quantity &&
     (!product.variants?.length || variant)
   );
-  const canPay = paymentReady && shippingConfigured && pinCodeServed && linesAvailable && pricesComplete && !loading && (priceReviewed || updatedTotal === null);
+  const canPay = paymentReady && shippingConfigured && pinCodeValid && linesAvailable && pricesComplete && !loading && (priceReviewed || updatedTotal === null);
 
   useEffect(() => {
     setAttempt(getAttempt(attemptKey));
@@ -168,7 +168,7 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
     if (!/^\+?[\d\s()-]{10,18}$/.test(address.mobile.trim())) next.mobile = 'Enter a valid mobile number.';
     if (address.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.email)) next.email = 'Enter a valid email address.';
     if (address.address.trim().length < 5) next.address = 'Enter your delivery address.';
-    if (!/^\d{6}$/.test(address.pinCode.trim())) next.pinCode = 'Enter a valid 6-digit PIN code.';
+    if (!isValidIndianPinCode(address.pinCode)) next.pinCode = 'Enter a valid 6-digit Indian PIN code.';
     if (address.city.trim().length < 2) next.city = 'Enter your city.';
     if (address.state.trim().length < 2) next.state = 'Enter your state.';
     setErrors(next);
@@ -203,8 +203,8 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
       setFormError('Delivery settings are not configured. Please contact the store.');
       return;
     }
-    if (!pinCodeServed) {
-      setFormError('We cannot deliver to this PIN code. Please contact the store for assistance.');
+    if (!isValidIndianPinCode(address.pinCode)) {
+      setFormError('Enter a valid 6-digit Indian PIN code.');
       return;
     }
     if (!paymentReady) {
@@ -327,8 +327,7 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
                 <label className="text-xs font-semibold text-[#682D42]">PIN code *
                   <input inputMode="numeric" autoComplete="postal-code" maxLength={6} value={address.pinCode} onChange={(e) => updateField('pinCode', e.target.value.replace(/\D/g, ''))} className={fieldClass('pinCode')} />
                   {errors.pinCode && <span className="mt-1 block font-normal text-rose-700">{errors.pinCode}</span>}
-                  {!errors.pinCode && address.pinCode.length === 6 && !pinCodeServed && <span className="mt-1 block font-normal text-rose-700">We do not currently deliver to this PIN code.</span>}
-                  {!errors.pinCode && address.pinCode.length === 6 && pinCodeServed && <span className="mt-1 block font-normal text-emerald-800">Delivery available.</span>}
+                  {!errors.pinCode && pinCodeValid && <span className="mt-1 block font-normal text-emerald-800">Delivery available across India.</span>}
                 </label>
                 <label className="text-xs font-semibold text-[#682D42]">City *
                   <input autoComplete="address-level2" value={address.city} onChange={(e) => updateField('city', e.target.value)} className={fieldClass('city')} />
@@ -392,7 +391,7 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
             <button type="submit" disabled={!canPay} className="mt-4 min-h-12 w-full rounded-lg bg-[#682D42] px-4 font-semibold text-[#FFF8EE] hover:bg-[#4F1E30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B58A42] disabled:cursor-not-allowed disabled:opacity-50">
               {loading ? 'Starting secure payment…' : `Pay ${pricesComplete ? formatPrice(total) : '—'}`}
             </button>
-            {linesAvailable && !pinCodeServed && <p className="mt-2 text-center text-xs text-[#352D2F]/70">Enter a serviceable PIN code to continue.</p>}
+            {linesAvailable && !pinCodeValid && <p className="mt-2 text-center text-xs text-[#352D2F]/70">Enter a valid 6-digit Indian PIN code to continue.</p>}
             <button type="button" onClick={() => onNavigate(directItems ? '/store' : '/cart')} className="mt-2 min-h-10 w-full text-sm text-[#682D42] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-[#B58A42]">
               {directItems ? 'Continue Shopping' : 'Return to Cart'}
             </button>

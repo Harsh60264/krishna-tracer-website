@@ -2694,7 +2694,7 @@ export function AdminPage({
                       <div className="w-8 h-8 rounded-lg bg-[#682D42] text-[#FFF8EE] flex items-center justify-center font-bold text-xs">7</div>
                       <div>
                         <h2 className="font-serif text-base sm:text-lg font-bold text-[#682D42]">Delivery &amp; Payments</h2>
-                        <p className="text-[11px] text-[#352D2F]/70">Delivery PIN codes, shipping charges, and Cashfree configuration status</p>
+                        <p className="text-[11px] text-[#352D2F]/70">Nationwide delivery charges, free-delivery threshold, and Cashfree configuration status</p>
                       </div>
                     </div>
                     {expandedSections.shipping ? <ChevronUp className="w-5 h-5 text-[#682D42]" /> : <ChevronDown className="w-5 h-5 text-[#682D42]" />}
@@ -2711,19 +2711,6 @@ export function AdminPage({
                         {paymentConfigStatus?.mode === 'production' && <p className="mt-1 font-semibold">Production mode is separately gated by CASHFREE_LIVE_ENABLED and CASHFREE_LIVE_CHECKLIST_COMPLETED.</p>}
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <label className="text-xs font-semibold text-[#682D42] md:col-span-2">Serviceable PIN codes
-                          <textarea
-                            rows={3}
-                            value={(localSettings.serviceablePinCodes || []).join(', ')}
-                            onChange={(e) => setLocalSettings({
-                              ...localSettings,
-                              serviceablePinCodes: e.target.value.split(/[,\s]+/).map((code) => code.trim()).filter(Boolean),
-                            })}
-                            placeholder="Enter confirmed 6-digit PIN codes, separated by commas"
-                            className="mt-1 w-full rounded-lg border border-[#B58A42]/40 bg-white px-3 py-2 text-xs"
-                          />
-                          <span className="mt-1 block font-normal text-[#352D2F]/65">Only listed delivery areas can proceed to payment. Add PIN codes only after confirming coverage.</span>
-                        </label>
                         <label className="text-xs font-semibold text-[#682D42]">Delivery charge (₹)
                           <input
                             type="number"

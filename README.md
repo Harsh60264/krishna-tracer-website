@@ -37,7 +37,7 @@ Catalog prices and stock are intentionally not invented. Products remain unavail
 
 Before accepting checkout:
 
-1. In admin **Website Settings → Delivery & Payments**, enter confirmed serviceable PIN codes, the actual delivery charge, any free-shipping threshold, and the applicable tax rates. Checkout blocks payment when delivery configuration is missing.
+1. In admin **Website Settings → Delivery & Payments**, enter the actual delivery charge, any free-shipping threshold, and the applicable tax rates. Checkout accepts valid six-digit Indian PIN codes and blocks payment when delivery configuration is missing.
 2. Configure accurate product prices, stock, units and policies.
 3. Start with `CASHFREE_MODE=sandbox` and set `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET`, and `PUBLIC_BASE_URL` in the server environment. Keep Cashfree credentials off the client.
 4. Confirm the Cashfree webhook reaches `/api/webhooks/cashfree`. Webhook signatures are verified using the raw request body; payment status is reconciled with Cashfree before an order is marked Paid.
