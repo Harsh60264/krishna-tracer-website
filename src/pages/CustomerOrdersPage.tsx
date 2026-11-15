@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Circle, Clock3, LogOut, Mail, Package, Truck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Circle, Clock3, Download, LogOut, Mail, Package, Truck } from 'lucide-react';
 import type { FulfilmentStatus, StoreOrder } from '../types';
 import { apiResponseError, readJsonResponse } from '../utils/customerApi';
 import { CUSTOMER_AUTH_CHANGE_EVENT, getCustomerAuthChange, notifyCustomerAuthChange } from '../utils/customerAuthEvents';
@@ -87,6 +87,8 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [order, setOrder] = useState<CustomerOrder | null>(null);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const [invoiceDownloadingReference, setInvoiceDownloadingReference] = useState<string | null>(null);
+  const [invoiceErrorReference, setInvoiceErrorReference] = useState<string | null>(null);
   const checkoutReturn = getCheckoutReturnFromSearch(window.location.search, window.location.origin);
   const signingInForCheckout = new URLSearchParams(window.location.search).get('reason') === 'checkout';
 
@@ -241,6 +243,39 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
     }
   };
 
+  const downloadInvoice = async (customerOrder: CustomerOrder) => {
+    setInvoiceDownloadingReference(customerOrder.reference);
+    setInvoiceErrorReference(null);
+    try {
+      const response = await fetch(`/api/customer/orders/${encodeURIComponent(customerOrder.reference)}/invoice`);
+      if (response.status === 401) {
+        setAuthError('Your sign-in has expired. Sign in again to download your invoice.');
+        setUser(null);
+        setAuthState('signedOut');
+        notifyCustomerAuthChange(false);
+        return;
+      }
+      if (!response.ok) throw new Error('Invoice download failed.');
+
+      const blob = await response.blob();
+      if (!blob.size || blob.type !== 'application/pdf') throw new Error('Invoice response was not a PDF.');
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      const filename = response.headers.get('Content-Disposition')
+        ?.match(/filename="?([A-Za-z0-9._-]+)"?/i)?.[1];
+      anchor.href = objectUrl;
+      anchor.download = filename || `Krishna-Tracer-${customerOrder.reference.replace(/[^A-Za-z0-9._-]/g, '-')}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch {
+      setInvoiceErrorReference(customerOrder.reference);
+    } finally {
+      setInvoiceDownloadingReference(null);
+    }
+  };
+
   const title = currentPath === '/my-orders'
     ? 'My Orders'
     : currentPath.startsWith('/track-order/')
@@ -380,6 +415,8 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
         <div className="space-y-4">
           {orders.map((customerOrder) => {
             const firstItem = itemsFor(customerOrder)[0];
+            const invoiceAvailable = customerOrder.paymentStatus === 'PAID' ||
+              (customerOrder.paymentMethod === 'Cash on Delivery' && customerOrder.paymentStatus === 'PENDING');
             return (
               <article key={customerOrder.reference} className="grid gap-4 rounded-2xl border border-[#B58A42]/40 bg-white/55 p-4 shadow-sm sm:grid-cols-[112px_minmax(0,1fr)_auto] sm:items-center sm:gap-5 sm:p-5">
                 <img src={firstItem.image} alt={firstItem.name} className="h-28 w-full rounded-xl object-cover sm:h-28 sm:w-28" />
@@ -397,13 +434,35 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
                   </p>
                   <p className="mt-1 text-xs text-[#352D2F]/65">Payment: {customerOrder.paymentMethod || 'Cashfree'} · {customerOrder.paymentStatus.replaceAll('_', ' ')}</p>
                 </div>
-                <div className="flex flex-wrap gap-2 sm:flex-col">
-                  <button type="button" onClick={() => onNavigate(`/track-order/${encodeURIComponent(customerOrder.reference)}`)} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#682D42] px-4 text-sm font-semibold text-[#FFF8EE]">
-                    Track order <ArrowRight className="h-4 w-4" />
-                  </button>
-                  <button type="button" onClick={() => onNavigate(`/order-confirmation/${encodeURIComponent(customerOrder.reference)}`)} className="min-h-9 text-xs font-semibold text-[#682D42] underline underline-offset-4">
+                <div className="flex flex-col gap-2 sm:items-end">
+                  <div className="grid w-full gap-2 sm:w-auto sm:grid-cols-2">
+                    {invoiceAvailable && (
+                      <button
+                        type="button"
+                        disabled={invoiceDownloadingReference === customerOrder.reference}
+                        onClick={() => void downloadInvoice(customerOrder)}
+                        className="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#682D42] px-4 text-sm font-semibold text-[#682D42] disabled:opacity-60"
+                      >
+                        <Download className="h-4 w-4" />
+                        {invoiceDownloadingReference === customerOrder.reference ? 'Preparing invoice…' : 'Download invoice (PDF)'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/track-order/${encodeURIComponent(customerOrder.reference)}`)}
+                      className="inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#682D42] px-4 text-sm font-semibold text-[#FFF8EE]"
+                    >
+                      Track order <ArrowRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <button type="button" onClick={() => onNavigate(`/order-confirmation/${encodeURIComponent(customerOrder.reference)}`)} className="min-h-9 self-end text-xs font-semibold text-[#682D42] underline underline-offset-4">
                     View order
                   </button>
+                  {invoiceErrorReference === customerOrder.reference && (
+                    <p role="alert" className="text-right text-xs text-rose-800">
+                      Couldn't download the invoice. Please try again.
+                    </p>
+                  )}
                 </div>
               </article>
             );

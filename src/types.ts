@@ -144,6 +144,7 @@ export type PaymentMethod = 'Cashfree' | 'Cash on Delivery';
 
 export interface StoreOrder {
   reference: string;
+  invoiceNumber?: string;
   createdAt: string;
   updatedAt: string;
   source?: OrderSource;

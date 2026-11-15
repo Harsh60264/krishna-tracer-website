@@ -21,6 +21,11 @@ import {
   type WhatsAppOrderRequest,
 } from './src/utils/customerOrders.js';
 import {
+  createCustomerInvoicePdf,
+  customerInvoiceFilename,
+  resolveCustomerInvoiceAccess,
+} from './src/utils/customerInvoice.js';
+import {
   createSupabaseOtpVerificationRequest,
   isValidCustomerOtp,
 } from './src/utils/customerOtp.js';
@@ -1556,6 +1561,44 @@ app.get('/api/customer/orders/:reference', async (req: Request, res: Response) =
   } catch {
     console.error('Customer order lookup failed.');
     res.status(503).json({ error: 'Customer order details are temporarily unavailable.' });
+  }
+});
+
+app.get('/api/customer/orders/:reference/invoice', async (req: Request, res: Response) => {
+  try {
+    const identity = await getAuthenticatedCustomer(req, res);
+    if (!identity) {
+      res.status(401).json({ error: 'Customer sign-in is required.' });
+      return;
+    }
+
+    db = loadDb();
+    const access = resolveCustomerInvoiceAccess(db.orders || [], req.params.reference, identity);
+    if (access.status !== 200) {
+      res.status(access.status).json({
+        error: access.status === 401
+          ? 'Customer sign-in is required.'
+          : 'Order not found for this customer.',
+      });
+      return;
+    }
+    if (access.linked) saveDb(db);
+
+    const logo = fs.readFileSync(path.join(__dirname, 'public', 'assets', 'images', 'logo_emblem.png'));
+    const pdf = await createCustomerInvoicePdf(access.order, logo);
+    res.set({
+      'Cache-Control': 'private, no-store, max-age=0, must-revalidate',
+      'Content-Disposition': `attachment; filename="${customerInvoiceFilename(access.order.reference)}"`,
+      'Content-Type': 'application/pdf',
+      Expires: '0',
+      Pragma: 'no-cache',
+      Vary: 'Cookie',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(pdf);
+  } catch (error) {
+    console.error('Customer invoice download failed:', error);
+    res.status(503).json({ error: 'The invoice is temporarily unavailable. Please try again.' });
   }
 });
 
