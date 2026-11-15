@@ -41,6 +41,18 @@ const defaultSettings: WebsiteSettings = {
   privacyPolicy: DEFAULT_PRIVACY_POLICY,
 };
 
+function PublicDataLoading({ page }: { page: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="public-container min-h-[55vh] px-4 py-16 text-center text-sm text-[#682D42]"
+    >
+      Loading {page}…
+    </div>
+  );
+}
+
 function getCurrentPath(): string {
   let path = window.location.pathname || '/';
   const search = new URLSearchParams(window.location.search);
@@ -569,16 +581,20 @@ export default function App() {
             )}
 
             {currentPath === '/store' && (
-              <CollectionsPage
-                categories={categories}
-                products={products}
-                settings={settings}
-                selectedCategoryName={selectedCategoryName}
-                onSelectCategoryName={setSelectedCategoryName}
-                onShopNow={(product) => navigate(`/store/product/${encodeURIComponent(product.id)}/${encodeURIComponent(product.slug)}`)}
-                onAddToCart={addToCart}
-                onNavigateHome={() => navigate('/')}
-              />
+              isLoading ? (
+                <PublicDataLoading page="the Store" />
+              ) : (
+                <CollectionsPage
+                  categories={categories}
+                  products={products}
+                  settings={settings}
+                  selectedCategoryName={selectedCategoryName}
+                  onSelectCategoryName={setSelectedCategoryName}
+                  onShopNow={(product) => navigate(`/store/product/${encodeURIComponent(product.id)}/${encodeURIComponent(product.slug)}`)}
+                  onAddToCart={addToCart}
+                  onNavigateHome={() => navigate('/')}
+                />
+              )
             )}
 
             {isProductRoute && (() => {
@@ -601,55 +617,67 @@ export default function App() {
                   }}
                 />
               ) : (
-                <NotFoundPage onNavigate={navigate} />
+                isLoading ? (
+                  <PublicDataLoading page="the product" />
+                ) : (
+                  <NotFoundPage onNavigate={navigate} />
+                )
               );
             })()}
 
             {currentPath === '/checkout' && (
-              <CheckoutPage
-                products={products}
-                cart={cart}
-                directItems={(() => {
-                  const params = new URLSearchParams(window.location.search);
-                  if (params.get('retry') === '1') {
-                    try {
-                      const saved = JSON.parse(sessionStorage.getItem('kt-retry-order-items') || '[]') as CartEntry[];
-                      if (Array.isArray(saved)) return saved;
-                    } catch (error) {
-                      console.error('Could not read retry order details:', error);
+              isLoading ? (
+                <PublicDataLoading page="checkout" />
+              ) : (
+                <CheckoutPage
+                  products={products}
+                  cart={cart}
+                  directItems={(() => {
+                    const params = new URLSearchParams(window.location.search);
+                    if (params.get('retry') === '1') {
+                      try {
+                        const saved = JSON.parse(sessionStorage.getItem('kt-retry-order-items') || '[]') as CartEntry[];
+                        if (Array.isArray(saved)) return saved;
+                      } catch (error) {
+                        console.error('Could not read retry order details:', error);
+                      }
                     }
-                  }
-                  const productId = params.get('productId');
-                  const quantity = Number(params.get('quantity'));
-                  return productId && Number.isFinite(quantity) && quantity > 0
-                    ? [{ productId, variantId: params.get('variantId') || undefined, quantity }]
-                    : undefined;
-                })()}
-                settings={settings}
-                onNavigate={navigate}
-                onOrderCreated={(statusToken, cartPurchase, paymentMethod) => {
-                  const retrySnapshot = sessionStorage.getItem('kt-retry-cart-snapshot');
-                  if (cartPurchase) {
-                    sessionStorage.setItem(`kt-clear-cart-on-payment-${statusToken}`, JSON.stringify(cart));
-                    if (paymentMethod === 'cod') handlePaymentVerified(statusToken);
-                  } else if (retrySnapshot) {
-                    sessionStorage.setItem(`kt-clear-cart-on-payment-${statusToken}`, retrySnapshot);
-                    if (paymentMethod === 'cod') handlePaymentVerified(statusToken);
-                  }
-                  sessionStorage.removeItem('kt-retry-cart-snapshot');
-                }}
-              />
+                    const productId = params.get('productId');
+                    const quantity = Number(params.get('quantity'));
+                    return productId && Number.isFinite(quantity) && quantity > 0
+                      ? [{ productId, variantId: params.get('variantId') || undefined, quantity }]
+                      : undefined;
+                  })()}
+                  settings={settings}
+                  onNavigate={navigate}
+                  onOrderCreated={(statusToken, cartPurchase, paymentMethod) => {
+                    const retrySnapshot = sessionStorage.getItem('kt-retry-cart-snapshot');
+                    if (cartPurchase) {
+                      sessionStorage.setItem(`kt-clear-cart-on-payment-${statusToken}`, JSON.stringify(cart));
+                      if (paymentMethod === 'cod') handlePaymentVerified(statusToken);
+                    } else if (retrySnapshot) {
+                      sessionStorage.setItem(`kt-clear-cart-on-payment-${statusToken}`, retrySnapshot);
+                      if (paymentMethod === 'cod') handlePaymentVerified(statusToken);
+                    }
+                    sessionStorage.removeItem('kt-retry-cart-snapshot');
+                  }}
+                />
+              )
             )}
 
             {currentPath === '/cart' && (
-              <CartPage
-                cart={cart}
-                products={products}
-                settings={settings}
-                onChangeQuantity={changeCartQuantity}
-                onRemove={removeCartItem}
-                onNavigate={navigate}
-              />
+              isLoading ? (
+                <PublicDataLoading page="your cart" />
+              ) : (
+                <CartPage
+                  cart={cart}
+                  products={products}
+                  settings={settings}
+                  onChangeQuantity={changeCartQuantity}
+                  onRemove={removeCartItem}
+                  onNavigate={navigate}
+                />
+              )
             )}
 
             {isOrderStatusRoute && (
