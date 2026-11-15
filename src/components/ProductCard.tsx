@@ -116,7 +116,7 @@ export function ProductCard({ product, category, whatsappNumber, onShopNow, onAd
           event.preventDefault();
           onShopNow(product);
         }}
-        className="relative block aspect-[16/10] w-full overflow-hidden bg-[#F6DCE3]/40 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#B58A42] sm:aspect-[4/3]"
+        className="relative block aspect-[4/3] w-full overflow-hidden bg-[#F6DCE3]/40 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#B58A42]"
         aria-label={`View details for ${product.name}`}
       >
         <img

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Search } from 'lucide-react';
 import { FloralCorner } from '../components/Ornaments';
 import { ProductCard } from '../components/ProductCard';
@@ -27,6 +27,36 @@ export function CollectionsPage({
 }: CollectionsPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>(selectedCategoryName || 'All');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [productsPerPage, setProductsPerPage] = useState(() =>
+    window.matchMedia('(min-width: 1024px)').matches ? 12 : 6
+  );
+  const productGridSectionRef = useRef<HTMLElement>(null);
+  const previousPageRef = useRef(1);
+
+  useEffect(() => {
+    const section = productGridSectionRef.current;
+    const updatePageSize = () => {
+      const grid = section?.querySelector<HTMLElement>('[data-product-grid]');
+      const columns = grid
+        ? getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length
+        : window.matchMedia('(min-width: 1024px)').matches ? 4 : 2;
+      const pageSize = columns * 3;
+      setProductsPerPage((current) => current === pageSize ? current : pageSize);
+    };
+    const observer = new ResizeObserver(updatePageSize);
+    if (section) observer.observe(section);
+    window.addEventListener('resize', updatePageSize);
+    updatePageSize();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', updatePageSize);
+    };
+  }, []);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeCategory, searchQuery]);
 
   // Sync activeCategory when prop changes
   useEffect(() => {
@@ -75,6 +105,22 @@ export function CollectionsPage({
       return matchesCategory && matchesSearch;
     });
   }, [products, categories, activeCategory, searchQuery]);
+
+  const totalPages = Math.ceil(filteredProducts.length / productsPerPage);
+  const paginatedProducts = useMemo(() => {
+    const start = (currentPage - 1) * productsPerPage;
+    return filteredProducts.slice(start, start + productsPerPage);
+  }, [filteredProducts, currentPage, productsPerPage]);
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, Math.max(totalPages, 1)));
+  }, [totalPages]);
+
+  useEffect(() => {
+    if (previousPageRef.current === currentPage) return;
+    previousPageRef.current = currentPage;
+    productGridSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [currentPage]);
 
   const handleCategoryClick = (catQuery: string) => {
     setActiveCategory(catQuery);
@@ -253,7 +299,7 @@ export function CollectionsPage({
       </section>
 
       {/* 3. PRODUCT GRID */}
-      <section className="public-container pt-6 sm:pt-8">
+      <section ref={productGridSectionRef} className="public-container scroll-mt-24 pt-6 sm:pt-8">
         {/* Item count status */}
         <div className="flex items-center justify-between text-xs text-[#352D2F]/70 mb-4 pb-2 border-b border-[#B58A42]/15">
           <span>
@@ -276,10 +322,10 @@ export function CollectionsPage({
           )}
         </div>
 
-        {/* 2 columns on mobile, 3 columns on desktop */}
+        {/* Two columns on compact screens and four on wide desktop screens. */}
         {filteredProducts.length > 0 ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 lg:gap-6">
-            {filteredProducts.map((prod) => {
+          <div data-product-grid className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-6">
+            {paginatedProducts.map((prod) => {
               const cat = categories.find((c) => c.id === prod.categoryId);
               return (
                 <ProductCard
@@ -313,6 +359,43 @@ export function CollectionsPage({
               View All Store Products
             </button>
           </div>
+        )}
+
+        {totalPages > 1 && (
+          <nav className="mt-8 flex flex-wrap items-center justify-center gap-2" aria-label="Product pages">
+            <button
+              type="button"
+              onClick={() => setCurrentPage((page) => Math.max(page - 1, 1))}
+              disabled={currentPage === 1}
+              className="min-h-10 rounded-full border border-[#B58A42]/50 px-4 text-sm font-medium text-[#682D42] transition-colors hover:bg-[#F6DCE3]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B58A42] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Previous
+            </button>
+            {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+              <button
+                key={page}
+                type="button"
+                onClick={() => setCurrentPage(page)}
+                aria-label={`Page ${page}`}
+                aria-current={currentPage === page ? 'page' : undefined}
+                className={`min-h-10 min-w-10 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B58A42] ${
+                  currentPage === page
+                    ? 'border-[#682D42] bg-[#682D42] text-[#FFF8EE]'
+                    : 'border-[#B58A42]/50 text-[#682D42] hover:bg-[#F6DCE3]/60'
+                }`}
+              >
+                {page}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setCurrentPage((page) => Math.min(page + 1, totalPages))}
+              disabled={currentPage === totalPages}
+              className="min-h-10 rounded-full border border-[#B58A42]/50 px-4 text-sm font-medium text-[#682D42] transition-colors hover:bg-[#F6DCE3]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B58A42] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Next
+            </button>
+          </nav>
         )}
       </section>
     </div>
