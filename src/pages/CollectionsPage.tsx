@@ -15,6 +15,25 @@ interface CollectionsPageProps {
   onNavigateHome: () => void;
 }
 
+function resolveCategoryId(selection: string | null | undefined, categories: Category[]): string | null {
+  if (!selection?.trim()) return null;
+
+  const selectedId = categories.find((category) => category.id === selection);
+  if (selectedId) return selectedId.id;
+
+  const normalizedSelection = selection.trim().toLowerCase();
+  if (normalizedSelection === 'all') return null;
+
+  return (
+    categories.find((category) =>
+      category.name.trim().toLowerCase() === normalizedSelection ||
+      category.slug.toLowerCase() === normalizedSelection
+    )?.id ??
+    categories.find((category) => category.name.toLowerCase().includes(normalizedSelection))?.id ??
+    null
+  );
+}
+
 export function CollectionsPage({
   categories,
   products,
@@ -26,13 +45,22 @@ export function CollectionsPage({
   onNavigateHome,
 }: CollectionsPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeCategory, setActiveCategory] = useState<string>(selectedCategoryName || 'All');
+  const [activeCategoryId, setActiveCategoryId] = useState<string | null>(() =>
+    resolveCategoryId(selectedCategoryName, categories)
+  );
   const [currentPage, setCurrentPage] = useState(1);
   const [productsPerPage, setProductsPerPage] = useState(() =>
     window.matchMedia('(min-width: 1024px)').matches ? 12 : 6
   );
   const productGridSectionRef = useRef<HTMLElement>(null);
   const previousPageRef = useRef(1);
+  const visibleCategories = useMemo(
+    () => categories
+      .filter((category) => category.isVisible)
+      .slice()
+      .sort((a, b) => a.displayOrder - b.displayOrder),
+    [categories]
+  );
 
   useEffect(() => {
     const section = productGridSectionRef.current;
@@ -56,55 +84,30 @@ export function CollectionsPage({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeCategory, searchQuery]);
+  }, [activeCategoryId, searchQuery]);
 
-  // Sync activeCategory when prop changes
   useEffect(() => {
-    if (selectedCategoryName) {
-      setActiveCategory(selectedCategoryName);
-    }
-  }, [selectedCategoryName]);
-
-  // Standard filter buttons in exact order from approved design reference
-  const filterPills = [
-    { label: 'All', query: 'All' },
-    { label: 'Wedding', query: 'Wedding' },
-    { label: 'Shringaar', query: 'Shringaar' },
-    { label: 'Laces & Latkans', query: 'Laces' },
-    { label: 'Festive', query: 'Festive' },
-    { label: 'Art & Craft', query: 'Art & Craft' },
-  ];
+    setActiveCategoryId(resolveCategoryId(selectedCategoryName, categories));
+  }, [selectedCategoryName, categories]);
 
   // Combined filtering: category and search query
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
-      const cat = categories.find((c) => c.id === p.categoryId);
-      const catName = cat ? cat.name.toLowerCase() : '';
-
-      let matchesCategory = true;
-      if (activeCategory !== 'All') {
-        const actLower = activeCategory.toLowerCase();
-        matchesCategory =
-          catName.includes(actLower) ||
-          (actLower === 'wedding' && catName.includes('wedding')) ||
-          (actLower === 'shringaar' && catName.includes('shringaar')) ||
-          (actLower === 'laces' && (catName.includes('lace') || catName.includes('latkan'))) ||
-          (actLower === 'festive' && (catName.includes('festive') || catName.includes('décor') || catName.includes('decor'))) ||
-          (actLower.includes('art') && (catName.includes('art') || catName.includes('craft')));
-      }
+    return products.filter((product) => {
+      const categoryName = categories.find((category) => category.id === product.categoryId)?.name.toLowerCase() || '';
+      const matchesCategory = activeCategoryId === null || product.categoryId === activeCategoryId;
 
       let matchesSearch = true;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         matchesSearch =
-          p.name.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q) ||
-          catName.includes(q);
+          product.name.toLowerCase().includes(q) ||
+          product.description.toLowerCase().includes(q) ||
+          categoryName.includes(q);
       }
 
       return matchesCategory && matchesSearch;
     });
-  }, [products, categories, activeCategory, searchQuery]);
+  }, [products, categories, activeCategoryId, searchQuery]);
 
   const totalPages = Math.ceil(filteredProducts.length / productsPerPage);
   const paginatedProducts = useMemo(() => {
@@ -122,10 +125,10 @@ export function CollectionsPage({
     productGridSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [currentPage]);
 
-  const handleCategoryClick = (catQuery: string) => {
-    setActiveCategory(catQuery);
+  const handleCategoryClick = (categoryId: string | null) => {
+    setActiveCategoryId(categoryId);
     if (onSelectCategoryName) {
-      onSelectCategoryName(catQuery === 'All' ? null : catQuery);
+      onSelectCategoryName(categoryId);
     }
   };
 
@@ -275,24 +278,31 @@ export function CollectionsPage({
               )}
             </div>
 
-            {/* Category Filter Pills in exact reference order */}
+            {/* Category filter pills follow the saved public category order. */}
             <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-              {filterPills.map((pill) => {
-                const isSelected = activeCategory === pill.query;
-                return (
-                  <button
-                    key={pill.label}
-                    onClick={() => handleCategoryClick(pill.query)}
-                    className={`px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors whitespace-nowrap focus:outline-none shrink-0 ${
-                      isSelected
-                        ? 'bg-[#682D42] text-[#FFF8EE] font-semibold shadow-xs'
-                        : 'bg-[#FFF8EE] text-[#352D2F] border border-[#B58A42]/40 hover:bg-white'
-                    }`}
-                  >
-                    {pill.label}
-                  </button>
-                );
-              })}
+              <button
+                onClick={() => handleCategoryClick(null)}
+                className={`px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors whitespace-nowrap focus:outline-none shrink-0 ${
+                  activeCategoryId === null
+                    ? 'bg-[#682D42] text-[#FFF8EE] font-semibold shadow-xs'
+                    : 'bg-[#FFF8EE] text-[#352D2F] border border-[#B58A42]/40 hover:bg-white'
+                }`}
+              >
+                All
+              </button>
+              {visibleCategories.map((category) => (
+                <button
+                  key={category.id}
+                  onClick={() => handleCategoryClick(category.id)}
+                  className={`px-3.5 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors whitespace-nowrap focus:outline-none shrink-0 ${
+                    activeCategoryId === category.id
+                      ? 'bg-[#682D42] text-[#FFF8EE] font-semibold shadow-xs'
+                      : 'bg-[#FFF8EE] text-[#352D2F] border border-[#B58A42]/40 hover:bg-white'
+                  }`}
+                >
+                  {category.name}
+                </button>
+              ))}
             </div>
           </div>
         </div>
@@ -304,14 +314,16 @@ export function CollectionsPage({
         <div className="flex items-center justify-between text-xs text-[#352D2F]/70 mb-4 pb-2 border-b border-[#B58A42]/15">
           <span>
             Showing <strong className="text-[#682D42] font-semibold">{filteredProducts.length}</strong> items
-            {activeCategory !== 'All' && <span> in <strong>{activeCategory}</strong></span>}
+            {activeCategoryId !== null && (
+              <span> in <strong>{visibleCategories.find((category) => category.id === activeCategoryId)?.name}</strong></span>
+            )}
             {searchQuery && <span> matching &ldquo;<strong>{searchQuery}</strong>&rdquo;</span>}
           </span>
 
-          {(activeCategory !== 'All' || searchQuery) && (
+          {(activeCategoryId !== null || searchQuery) && (
             <button
               onClick={() => {
-                setActiveCategory('All');
+                setActiveCategoryId(null);
                 setSearchQuery('');
                 if (onSelectCategoryName) onSelectCategoryName(null);
               }}
@@ -350,7 +362,7 @@ export function CollectionsPage({
             </p>
             <button
               onClick={() => {
-                setActiveCategory('All');
+                setActiveCategoryId(null);
                 setSearchQuery('');
                 if (onSelectCategoryName) onSelectCategoryName(null);
               }}
