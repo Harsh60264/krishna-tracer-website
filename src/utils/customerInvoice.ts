@@ -4,7 +4,7 @@ import type { StoreOrder } from '../types';
 import {
   customerOrderForIdentity,
   type CustomerIdentity,
-} from './customerOrders';
+} from './customerOrders.js';
 
 const require = createRequire(import.meta.url);
 const regularFontPath = require.resolve('@fontsource/noto-serif/files/noto-serif-latin-400-normal.woff');
