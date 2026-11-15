@@ -1,7 +1,35 @@
-import React from 'react';
-import { MapPin, Clock, Phone, Instagram } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronDown, MapPin, Clock, Phone, Instagram } from 'lucide-react';
 import { BrandLogo, FooterCornerMandala } from './Ornaments';
 import type { WebsiteSettings } from '../types';
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DELHI_WEEKDAY_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Kolkata',
+  weekday: 'long',
+});
+const DELHI_TIME_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+function getDelhiWeekday(date: Date): string {
+  return DELHI_WEEKDAY_FORMATTER.format(date);
+}
+
+function getMillisecondsUntilDelhiMidnight(date: Date): number {
+  const parts = DELHI_TIME_FORMATTER.formatToParts(date);
+  const hour = Number(parts.find((part) => part.type === 'hour')?.value);
+  const minute = Number(parts.find((part) => part.type === 'minute')?.value);
+  const second = Number(parts.find((part) => part.type === 'second')?.value);
+  const elapsedMilliseconds =
+    ((hour * 60 + minute) * 60 + second) * 1000 + date.getUTCMilliseconds();
+
+  return 24 * 60 * 60 * 1000 - elapsedMilliseconds;
+}
 
 interface FooterProps {
   settings: WebsiteSettings;
@@ -10,9 +38,31 @@ interface FooterProps {
 }
 
 export function Footer({ settings, onNavigateCategory, onNavigatePage }: FooterProps) {
+  const [today, setToday] = useState(() => getDelhiWeekday(new Date()));
+
+  useEffect(() => {
+    let timeoutId: number;
+    const updateAtDelhiMidnight = () => {
+      const now = new Date();
+      setToday(getDelhiWeekday(now));
+      timeoutId = window.setTimeout(
+        updateAtDelhiMidnight,
+        getMillisecondsUntilDelhiMidnight(now) + 10,
+      );
+    };
+
+    timeoutId = window.setTimeout(
+      updateAtDelhiMidnight,
+      getMillisecondsUntilDelhiMidnight(new Date()) + 10,
+    );
+    return () => window.clearTimeout(timeoutId);
+  }, []);
+
   // Format address for Google Maps directions
   const mapQuery = encodeURIComponent(`${settings.address.replace(/\n/g, ' ')}, Delhi`);
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${mapQuery}`;
+  const isClosed = (day: string) =>
+    day.toLowerCase() === settings.closedDay.trim().toLowerCase();
 
   // Collection tags matching the compact footer reference
   const collectionTags = [
@@ -64,8 +114,23 @@ export function Footer({ settings, onNavigateCategory, onNavigatePage }: FooterP
                 Timings
               </span>
               <p className="text-xs sm:text-[13px] text-[#FFF8EE]/90 mt-0.5">
-                {settings.timings} <span className="text-[#B58A42] mx-1">|</span> Closed {settings.closedDay}
+                Today, {today} <span className="text-[#B58A42] mx-1">·</span>{' '}
+                {isClosed(today) ? 'Closed' : settings.timings}
               </p>
+              <details className="group mt-0.5">
+                <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs text-[#DFBE7A] underline underline-offset-2 transition-colors hover:text-[#FFF8EE] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DFBE7A] [&::-webkit-details-marker]:hidden">
+                  Weekly hours
+                  <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <ul className="mt-1.5 space-y-0.5 text-xs text-[#FFF8EE]/90" aria-label="Weekly store hours">
+                  {WEEKDAYS.map((day) => (
+                    <li key={day} className="flex items-center justify-between gap-4">
+                      <span>{day}</span>
+                      <span>{isClosed(day) ? 'Closed' : settings.timings}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             </div>
           </div>
 
