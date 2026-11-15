@@ -54,12 +54,16 @@ export function CollectionsPage({
   );
   const productGridSectionRef = useRef<HTMLElement>(null);
   const previousPageRef = useRef(1);
+  const categoriesWithVisibleProducts = useMemo(
+    () => new Set(products.filter((product) => product.isVisible).map((product) => product.categoryId)),
+    [products]
+  );
   const visibleCategories = useMemo(
     () => categories
-      .filter((category) => category.isVisible)
+      .filter((category) => category.isVisible && categoriesWithVisibleProducts.has(category.id))
       .slice()
       .sort((a, b) => a.displayOrder - b.displayOrder),
-    [categories]
+    [categories, categoriesWithVisibleProducts]
   );
 
   useEffect(() => {
@@ -89,6 +93,14 @@ export function CollectionsPage({
   useEffect(() => {
     setActiveCategoryId(resolveCategoryId(selectedCategoryName, categories));
   }, [selectedCategoryName, categories]);
+
+  useEffect(() => {
+    if (activeCategoryId !== null && !visibleCategories.some((category) => category.id === activeCategoryId)) {
+      setActiveCategoryId(null);
+      setCurrentPage(1);
+      onSelectCategoryName?.(null);
+    }
+  }, [activeCategoryId, visibleCategories, onSelectCategoryName]);
 
   // Combined filtering: category and search query
   const filteredProducts = useMemo(() => {
