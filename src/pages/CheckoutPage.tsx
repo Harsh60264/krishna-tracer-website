@@ -3,6 +3,7 @@ import { AlertCircle, ArrowLeft, CreditCard } from 'lucide-react';
 import type { CartEntry, DeliveryAddress, Product, WebsiteSettings } from '../types';
 import { formatPrice, getProductPriceDisplay, type PriceDisplay } from '../utils/pricing';
 import { isValidIndianPinCode } from '../utils/delivery';
+import { apiResponseError, readJsonResponse } from '../utils/customerApi';
 
 interface CheckoutPageProps {
   products: Product[];
@@ -74,6 +75,8 @@ function roundedMoney(value: number) {
 }
 
 export function CheckoutPage({ products, cart, directItems, settings, onNavigate, onOrderCreated }: CheckoutPageProps) {
+  const [sessionState, setSessionState] = useState<'checking' | 'signedIn' | 'unavailable'>('checking');
+  const [sessionError, setSessionError] = useState('');
   const cartPurchase = !directItems;
   const entries = directItems || cart;
   const attemptKey = `kt-checkout-${cartPurchase ? 'cart' : entries.map((item) => `${item.productId}-${item.variantId || ''}-${item.quantity}`).join('|')}`;
@@ -93,6 +96,31 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
   const [currentCharges, setCurrentCharges] = useState<{ subtotal: number; deliveryCharge: number; taxAmount: number; total: number } | null>(null);
 
   const lineKey = (entry: CartEntry) => `${entry.productId}:${entry.variantId || ''}`;
+
+  useEffect(() => {
+    let active = true;
+    const checkoutUrl = `${window.location.pathname}${window.location.search}`;
+    fetch('/api/customer/auth/me')
+      .then(async (response) => {
+        if (response.status === 401) {
+          if (!active) return;
+          const returnTo = encodeURIComponent(checkoutUrl);
+          onNavigate(`/account?reason=checkout&returnTo=${returnTo}`);
+          return;
+        }
+        const data = await readJsonResponse<{ user?: { id?: string; email?: string }; error?: string }>(response);
+        if (!response.ok || !data?.user?.id || !data.user.email) {
+          throw new Error(apiResponseError(data, response, 'Could not check customer sign-in.'));
+        }
+        if (active) setSessionState('signedIn');
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setSessionError(error instanceof Error ? error.message : 'Could not check customer sign-in.');
+        setSessionState('unavailable');
+      });
+    return () => { active = false; };
+  }, [onNavigate]);
 
   const lines = useMemo(() => entries.flatMap((entry) => {
     const product = products.find((candidate) => candidate.id === entry.productId);
@@ -253,6 +281,11 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
           paymentMethod: selectedPaymentMethod,
         }),
       });
+      if (response.status === 401) {
+        const returnTo = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+        onNavigate(`/account?reason=checkout&returnTo=${returnTo}`);
+        return;
+      }
       const result = await response.json();
       if (response.status === 409 && result.code === 'PRICE_UPDATED' && Number.isFinite(result.current?.total)) {
         setUpdatedTotal(result.current.total);
@@ -304,6 +337,13 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
 
   const fieldClass = (field: keyof DeliveryAddress) =>
     `mt-1 w-full min-h-11 rounded-lg border px-3 py-2 text-sm text-[#352D2F] focus:outline-none focus:ring-2 focus:ring-[#682D42] ${errors[field] ? 'border-rose-500' : 'border-[#B58A42]/45'}`;
+
+  if (sessionState === 'checking') {
+    return <main className="public-container min-h-[65vh] py-12"><p role="status" className="text-center text-sm text-[#682D42]">Checking sign-in…</p></main>;
+  }
+  if (sessionState === 'unavailable') {
+    return <main className="public-container min-h-[65vh] py-12"><p role="alert" className="mx-auto max-w-xl rounded-lg bg-rose-50 p-4 text-sm text-rose-800">{sessionError}</p></main>;
+  }
 
   if (!lines.length) {
     return (

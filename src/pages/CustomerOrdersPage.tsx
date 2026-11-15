@@ -8,6 +8,7 @@ import {
   isValidCustomerOtp,
   normalizeCustomerOtp,
 } from '../utils/customerOtp';
+import { getCheckoutReturnFromSearch } from '../utils/checkoutReturn';
 
 interface CustomerOrdersPageProps {
   currentPath: string;
@@ -86,6 +87,8 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [order, setOrder] = useState<CustomerOrder | null>(null);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const checkoutReturn = getCheckoutReturnFromSearch(window.location.search, window.location.origin);
+  const signingInForCheckout = new URLSearchParams(window.location.search).get('reason') === 'checkout';
 
   const orderRoute = currentPath.startsWith('/track-order/') || currentPath.startsWith('/order-confirmation/');
   const reference = useMemo(() => {
@@ -211,7 +214,7 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
       setUser(data.user);
       setAuthState('signedIn');
       notifyCustomerAuthChange(true);
-      onNavigate(currentPath === '/account' ? '/my-orders' : currentPath);
+      onNavigate(checkoutReturn || (currentPath === '/account' ? '/my-orders' : currentPath));
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Could not verify the email code.');
     } finally {
@@ -256,6 +259,11 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
         <div className="mx-auto max-w-xl rounded-2xl border border-[#B58A42]/40 bg-white/55 p-5 shadow-sm sm:p-8">
           <div className="mb-6 text-center">
             <h1 className="font-serif text-3xl font-bold text-[#682D42]">{codeRequested ? 'Enter email code' : 'Sign in with email'}</h1>
+            {signingInForCheckout && (
+              <p role="status" className="mt-3 rounded-lg border border-[#B58A42]/40 bg-[#F6DCE3]/40 p-3 text-sm font-semibold text-[#682D42]">
+                Sign in to place your order
+              </p>
+            )}
             <p className="mt-2 text-sm text-[#352D2F]/70">
               {codeRequested ? `Enter the 8-digit code sent to ${email}.` : 'Use a one-time email code to securely access your orders.'}
             </p>

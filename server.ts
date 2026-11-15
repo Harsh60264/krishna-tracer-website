@@ -1616,6 +1616,19 @@ app.get('/api/public/commerce', (_req: Request, res: Response) => {
 });
 
 app.post('/api/public/orders', async (req: Request, res: Response) => {
+  let customerIdentity: CustomerIdentity | null;
+  try {
+    customerIdentity = await getAuthenticatedCustomer(req, res);
+  } catch {
+    console.error('Supabase customer session verification failed before order creation.');
+    res.status(503).json({ error: 'Customer sign-in is temporarily unavailable.' });
+    return;
+  }
+  if (!customerIdentity) {
+    res.status(401).json({ error: 'Sign in to place your order.' });
+    return;
+  }
+
   const {
     items: requestedItems,
     productId,
@@ -1873,6 +1886,7 @@ app.post('/api/public/orders', async (req: Request, res: Response) => {
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
     source: 'Website',
+    customerUserId: customerIdentity.id,
     paymentMethod: isCod ? 'Cash on Delivery' : 'Cashfree',
     statusTokenHash,
     idempotencyKey,
