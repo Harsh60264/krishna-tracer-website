@@ -20,7 +20,9 @@ import { CartPage } from './pages/CartPage';
 import { OrderStatusPage } from './pages/OrderStatusPage';
 import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { CustomerOrderPreviewPage } from './pages/CustomerOrderPreviewPage';
 import { CustomerOrdersPage } from './pages/CustomerOrdersPage';
+import { AdminOrdersPreview } from './components/AdminOrdersPreview';
 import { DEFAULT_PRIVACY_POLICY } from './utils/privacyPolicy';
 import type { CartEntry, Category, Product, WebsiteSettings } from './types';
 import { getProductPriceDisplay } from './utils/pricing';
@@ -49,6 +51,27 @@ function PublicDataLoading({ page }: { page: string }) {
       className="public-container min-h-[55vh] px-4 py-16 text-center text-sm text-[#682D42]"
     >
       Loading {page}…
+    </div>
+  );
+}
+
+function PublicDataError({ page, onRetry }: { page: string; onRetry: () => void }) {
+  return (
+    <div className="public-container min-h-[55vh] px-4 py-16 text-center">
+      <div className="mx-auto max-w-xl rounded-[28px] border border-[#B58A42]/50 bg-[#FFF8EE] p-6 shadow-[0_18px_40px_rgba(104,45,66,0.08)] sm:p-8">
+        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#B58A42]">Store unavailable</p>
+        <h1 className="mt-4 text-2xl font-semibold text-[#682D42] sm:text-3xl">We couldn’t load {page}.</h1>
+        <p className="mt-3 text-sm text-[#5A4A4C] sm:text-base">
+          Please refresh the page or try again in a moment. Your cart and order details stay safe.
+        </p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-6 inline-flex items-center justify-center rounded-full bg-[#682D42] px-5 py-3 text-sm font-semibold text-[#FFF8EE] transition hover:bg-[#4F1E30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B58A42]"
+        >
+          Try again
+        </button>
+      </div>
     </div>
   );
 }
@@ -101,6 +124,7 @@ export default function App() {
   const [cartNotice, setCartNotice] = useState('');
   const [settings, setSettings] = useState<WebsiteSettings>(defaultSettings);
   const [isLoading, setIsLoading] = useState(true);
+  const [publicDataError, setPublicDataError] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -249,27 +273,31 @@ export default function App() {
   const loadPublicData = useCallback(async () => {
     try {
       setIsLoading(true);
+      setPublicDataError(null);
       const res = await fetch('/api/public/data');
-      if (res.ok) {
-        const data = await res.json();
-        setCategories(data.categories || []);
-        setProducts(data.products || []);
-        if (data.settings) setSettings({ ...defaultSettings, ...data.settings });
+      if (!res.ok) {
+        throw new Error(`Public data request failed with status ${res.status}`);
+      }
 
-        // Check query param for product modal
-        if (typeof window !== 'undefined') {
-          const params = new URLSearchParams(window.location.search);
-          const prodId = params.get('product');
-          const catName = params.get('category');
-          if (catName) setSelectedCategoryName(catName);
-          if (prodId && data.products) {
-            const found = data.products.find((p: Product) => p.id === prodId);
-            if (found) setSelectedProduct(found);
-          }
+      const data = await res.json();
+      setCategories(data.categories || []);
+      setProducts(data.products || []);
+      if (data.settings) setSettings({ ...defaultSettings, ...data.settings });
+
+      // Check query param for product modal
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const prodId = params.get('product');
+        const catName = params.get('category');
+        if (catName) setSelectedCategoryName(catName);
+        if (prodId && data.products) {
+          const found = data.products.find((p: Product) => p.id === prodId);
+          if (found) setSelectedProduct(found);
         }
       }
     } catch (err) {
       console.error('Error fetching public data:', err);
+      setPublicDataError('We could not load the latest products and store details right now.');
     } finally {
       setIsLoading(false);
     }
@@ -307,6 +335,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (import.meta.env.DEV && window.location.pathname.startsWith('/preview/')) return;
     loadPublicData();
     checkAuth();
   }, [loadPublicData, checkAuth]);
@@ -497,6 +526,13 @@ export default function App() {
   // Determine current page view
   const isAdminRecoveryRoute = currentPath === '/admin/forgot-password' || currentPath === '/admin/reset-password';
   const isAdminRoute = !isAdminRecoveryRoute && (currentPath === '/admin' || currentPath.startsWith('/admin/'));
+  const isCustomerPreviewRoute = import.meta.env.DEV && [
+    '/preview/account',
+    '/preview/my-orders',
+    '/preview/order-confirmation',
+    '/preview/track-order',
+  ].includes(currentPath);
+  const isAdminPreviewRoute = import.meta.env.DEV && currentPath.startsWith('/preview/admin/orders');
   const isProductRoute = /^\/store\/product\/[^/]+\/[^/]+$/.test(currentPath);
   const isOrderStatusRoute = /^\/order-status\/[^/]+$/.test(currentPath);
   const isCustomerOrdersRoute =
@@ -534,8 +570,29 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FFF8EE] text-[#352D2F]">
-      {/* If Admin route, render Admin page directly */}
-      {isAdminRecoveryRoute ? (
+      {isAdminPreviewRoute ? (
+        <AdminOrdersPreview currentPath={currentPath} onNavigate={navigate} />
+      ) : isCustomerPreviewRoute ? (
+        <>
+          <Navbar
+            currentPath={currentPath}
+            onNavigate={navigate}
+            settings={settings}
+            cartQuantity={cart.reduce((sum, item) => sum + item.quantity, 0)}
+          />
+          <main className="relative flex-1">
+            <CustomerOrderPreviewPage currentPath={currentPath} onNavigate={navigate} />
+          </main>
+          <Footer
+            settings={settings}
+            onNavigatePage={navigate}
+            onNavigateCategory={(catName) => {
+              setSelectedCategoryName(catName);
+              navigate(`/store?category=${encodeURIComponent(catName)}`);
+            }}
+          />
+        </>
+      ) : isAdminRecoveryRoute ? (
         <AdminPasswordRecoveryPage mode={currentPath === '/admin/forgot-password' ? 'request' : 'reset'} />
       ) : isAdminRoute ? (
         <AdminPage
@@ -583,6 +640,8 @@ export default function App() {
             {currentPath === '/store' && (
               isLoading ? (
                 <PublicDataLoading page="the Store" />
+              ) : publicDataError ? (
+                <PublicDataError page="the Store" onRetry={loadPublicData} />
               ) : (
                 <CollectionsPage
                   categories={categories}
@@ -619,6 +678,8 @@ export default function App() {
               ) : (
                 isLoading ? (
                   <PublicDataLoading page="the product" />
+                ) : publicDataError ? (
+                  <PublicDataError page="the product" onRetry={loadPublicData} />
                 ) : (
                   <NotFoundPage onNavigate={navigate} />
                 )
@@ -628,6 +689,8 @@ export default function App() {
             {currentPath === '/checkout' && (
               isLoading ? (
                 <PublicDataLoading page="checkout" />
+              ) : publicDataError ? (
+                <PublicDataError page="checkout" onRetry={loadPublicData} />
               ) : (
                 <CheckoutPage
                   products={products}
@@ -668,6 +731,8 @@ export default function App() {
             {currentPath === '/cart' && (
               isLoading ? (
                 <PublicDataLoading page="your cart" />
+              ) : publicDataError ? (
+                <PublicDataError page="your cart" onRetry={loadPublicData} />
               ) : (
                 <CartPage
                   cart={cart}
