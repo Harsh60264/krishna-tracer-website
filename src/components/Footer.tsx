@@ -35,9 +35,17 @@ interface FooterProps {
   settings: WebsiteSettings;
   onNavigateCategory?: (categoryName: string) => void;
   onNavigatePage?: (path: string) => void;
+  settingsStatus?: 'loading' | 'ready' | 'error';
+  onRetrySettings?: () => void;
 }
 
-export function Footer({ settings, onNavigateCategory, onNavigatePage }: FooterProps) {
+export function Footer({
+  settings,
+  onNavigateCategory,
+  onNavigatePage,
+  settingsStatus = 'ready',
+  onRetrySettings,
+}: FooterProps) {
   const [today, setToday] = useState(() => getDelhiWeekday(new Date()));
 
   useEffect(() => {
@@ -81,7 +89,8 @@ export function Footer({ settings, onNavigateCategory, onNavigatePage }: FooterP
 
       <div className="public-container py-6 sm:py-7 relative z-10">
         {/* ROW 1: Address | Timings | Call/WhatsApp */}
-        <div className="grid grid-cols-1 gap-6 pb-6 border-b border-[#B58A42]/25 md:grid-cols-[repeat(3,minmax(0,1fr))] md:gap-0">
+        {settingsStatus === 'ready' && (
+          <div className="grid grid-cols-1 gap-6 pb-6 border-b border-[#B58A42]/25 md:grid-cols-[repeat(3,minmax(0,1fr))] md:gap-0">
           {/* Address */}
           <div className="flex items-start gap-3.5 self-center md:justify-self-start">
             <div className="p-2 rounded-full bg-[#B58A42]/15 text-[#DFBE7A] shrink-0 mt-0.5">
@@ -162,6 +171,44 @@ export function Footer({ settings, onNavigateCategory, onNavigatePage }: FooterP
             </div>
           </div>
         </div>
+        )}
+        {settingsStatus !== 'ready' && (
+          <div
+            role={settingsStatus === 'error' ? 'alert' : 'status'}
+            aria-busy={settingsStatus === 'loading'}
+            className="grid min-h-[190px] grid-cols-1 gap-6 border-b border-[#B58A42]/25 pb-6 md:min-h-[80px] md:grid-cols-[repeat(3,minmax(0,1fr))] md:gap-0"
+          >
+            {['Address', 'Timings', 'Call / WhatsApp'].map((label) => (
+              <div key={label} className="flex min-h-12 items-center gap-3.5 md:px-4">
+                <span className="h-9 w-9 shrink-0 rounded-full bg-[#B58A42]/15" aria-hidden="true" />
+                <span>
+                  <span className="block font-serif text-sm font-semibold tracking-wide text-[#DFBE7A]">
+                    {settingsStatus === 'error' ? 'Store details unavailable' : label}
+                  </span>
+                  <span className="mt-1 block h-3 w-36 max-w-full animate-pulse rounded bg-[#FFF8EE]/15" aria-hidden="true" />
+                </span>
+              </div>
+            ))}
+            <div className="col-span-full flex items-center justify-center gap-3 text-xs text-[#FFF8EE]/75">
+              {settingsStatus === 'error' ? (
+                <>
+                  <span>Store details could not be loaded.</span>
+                  {onRetrySettings && (
+                    <button
+                      type="button"
+                      onClick={onRetrySettings}
+                      className="rounded-full border border-[#DFBE7A]/60 px-3 py-1.5 font-semibold text-[#FFF8EE] hover:bg-[#FFF8EE]/10"
+                    >
+                      Try again
+                    </button>
+                  )}
+                </>
+              ) : (
+                'Loading saved store details…'
+              )}
+            </div>
+          </div>
+        )}
 
         {/* ROW 2: Brand & Since 1955 | Inline Store Categories | Instagram */}
         <div className="pt-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-4 text-left xl:grid-cols-[minmax(200px,auto)_minmax(0,1fr)_auto] xl:gap-4">
@@ -197,7 +244,7 @@ export function Footer({ settings, onNavigateCategory, onNavigatePage }: FooterP
 
           {/* Instagram Link */}
           <div className="flex min-w-0 flex-col items-end justify-center gap-1.5 sm:flex-row sm:gap-3 lg:shrink-0">
-            {settings.instagramUrl &&
+            {settingsStatus === 'ready' && settings.instagramUrl &&
             settings.instagramUrl.trim().startsWith('https://') &&
             settings.instagramUrl.includes('instagram.com') ? (
               <a
@@ -210,11 +257,13 @@ export function Footer({ settings, onNavigateCategory, onNavigatePage }: FooterP
                 <Instagram className="w-4 h-4 text-[#DFBE7A] shrink-0" />
                 <span className="min-w-0 break-words font-medium tracking-wide">Krishna Tracers</span>
               </a>
-            ) : (
+            ) : settingsStatus === 'ready' ? (
               <span className="inline-flex min-w-0 items-center gap-2 text-xs sm:text-[13px] text-[#FFF8EE]/60 cursor-default">
                 <Instagram className="w-4 h-4 text-[#DFBE7A]/60 shrink-0" />
                 <span className="min-w-0 break-words font-medium tracking-wide">Krishna Tracers</span>
               </span>
+            ) : (
+              <span className="h-4 w-28 animate-pulse rounded bg-[#FFF8EE]/15" aria-hidden="true" />
             )}
 
             <span className="hidden sm:block h-4 border-l border-[#B58A42]/35" aria-hidden="true" />

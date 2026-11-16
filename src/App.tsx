@@ -8,7 +8,7 @@ import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { ProductModal } from './components/ProductModal';
 import { HangingDecorations } from './components/HangingDecorations';
-import { HomePage } from './pages/HomePage';
+import { HomePage, HomePageLoading } from './pages/HomePage';
 import { CollectionsPage } from './pages/CollectionsPage';
 import { OurStoryPage } from './pages/OurStoryPage';
 import { VisitUsPage } from './pages/VisitUsPage';
@@ -24,7 +24,7 @@ import { CustomerOrderPreviewPage } from './pages/CustomerOrderPreviewPage';
 import { CustomerOrdersPage } from './pages/CustomerOrdersPage';
 import { AdminOrdersPreview } from './components/AdminOrdersPreview';
 import { DEFAULT_PRIVACY_POLICY } from './utils/privacyPolicy';
-import type { CartEntry, Category, Product, WebsiteSettings } from './types';
+import type { CartEntry, Category, Product, PublicBootstrapData, WebsiteSettings } from './types';
 import { getProductPriceDisplay } from './utils/pricing';
 
 // Fallback initial settings matching the design references
@@ -68,6 +68,26 @@ function PublicDataError({ page, onRetry }: { page: string; onRetry: () => void 
           type="button"
           onClick={onRetry}
           className="mt-6 inline-flex items-center justify-center rounded-full bg-[#682D42] px-5 py-3 text-sm font-semibold text-[#FFF8EE] transition hover:bg-[#4F1E30] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B58A42]"
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type PublicDataStatus = 'loading' | 'ready' | 'error';
+
+function AdminDataError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="public-container min-h-[55vh] px-4 py-16 text-center">
+      <div className="mx-auto max-w-xl rounded-[28px] border border-[#B58A42]/50 bg-[#FFF8EE] p-6 shadow-[0_18px_40px_rgba(104,45,66,0.08)] sm:p-8">
+        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#B58A42]">Admin unavailable</p>
+        <h1 className="mt-4 text-2xl font-semibold text-[#682D42]">{message}</h1>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-[#682D42] px-5 py-3 text-sm font-semibold text-[#FFF8EE] hover:bg-[#4F1E30]"
         >
           Try again
         </button>
@@ -128,6 +148,11 @@ export default function App() {
   const [settings, setSettings] = useState<WebsiteSettings>(defaultSettings);
   const [isLoading, setIsLoading] = useState(true);
   const [publicDataError, setPublicDataError] = useState<string | null>(null);
+  const publicDataStatus: PublicDataStatus = isLoading
+    ? 'loading'
+    : publicDataError
+      ? 'error'
+      : 'ready';
 
   useEffect(() => {
     try {
@@ -216,6 +241,9 @@ export default function App() {
   // Authentication state
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authToken, setAuthToken] = useState<string | null>(null);
+  const [adminAuthStatus, setAdminAuthStatus] = useState<'checking' | 'signedOut' | 'signedIn' | 'error'>('checking');
+  const [adminDataReady, setAdminDataReady] = useState(false);
+  const [adminDataError, setAdminDataError] = useState<string | null>(null);
 
   // Active product modal
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -277,15 +305,25 @@ export default function App() {
     try {
       setIsLoading(true);
       setPublicDataError(null);
-      const res = await fetch('/api/public/data');
+      const res = await fetch('/api/public/data', { cache: 'no-store' });
       if (!res.ok) {
         throw new Error(`Public data request failed with status ${res.status}`);
       }
 
-      const data = await res.json();
-      setCategories(data.categories || []);
-      setProducts(data.products || []);
-      if (data.settings) setSettings({ ...defaultSettings, ...data.settings });
+      const data = await res.json() as Partial<PublicBootstrapData>;
+      if (
+        !Array.isArray(data.categories) ||
+        !Array.isArray(data.products) ||
+        !data.settings ||
+        typeof data.settings !== 'object' ||
+        typeof data.settings.heroImage !== 'string'
+      ) {
+        throw new Error('Public data response was incomplete');
+      }
+
+      setCategories(data.categories);
+      setProducts(data.products);
+      setSettings({ ...defaultSettings, ...data.settings });
 
       // Check query param for product modal
       if (typeof window !== 'undefined') {
@@ -293,7 +331,7 @@ export default function App() {
         const prodId = params.get('product');
         const catName = params.get('category');
         if (catName) setSelectedCategoryName(catName);
-        if (prodId && data.products) {
+        if (prodId) {
           const found = data.products.find((p: Product) => p.id === prodId);
           if (found) setSelectedProduct(found);
         }
@@ -308,32 +346,56 @@ export default function App() {
 
   // Check auth session
   const checkAuth = useCallback(async () => {
+    setAdminAuthStatus('checking');
     try {
-      const res = await fetch('/api/auth/me');
+      const res = await fetch('/api/auth/me', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (data.authenticated) {
           setIsAuthenticated(true);
+          setAdminAuthStatus('signedIn');
           // If on admin route, fetch all admin data
-          loadAdminData();
+          await loadAdminData();
+        } else {
+          setIsAuthenticated(false);
+          setAdminAuthStatus('signedOut');
         }
+      } else if (res.status === 401) {
+        setIsAuthenticated(false);
+        setAdminAuthStatus('signedOut');
+      } else {
+        throw new Error(`Admin session request failed with status ${res.status}`);
       }
-    } catch {
+    } catch (error) {
+      console.error('Could not check admin session:', error);
       setIsAuthenticated(false);
+      setAdminAuthStatus('error');
     }
   }, []);
 
   const loadAdminData = useCallback(async () => {
+    setAdminDataError(null);
     try {
-      const res = await fetch('/api/admin/data');
-      if (res.ok) {
-        const data = await res.json();
-        setCategories(data.categories || []);
-        setProducts(data.products || []);
-        if (data.settings) setSettings({ ...defaultSettings, ...data.settings });
+      const res = await fetch('/api/admin/data', { cache: 'no-store' });
+      if (!res.ok) {
+        throw new Error(`Admin data request failed with status ${res.status}`);
       }
-    } catch (err) {
-      console.error('Error fetching admin data:', err);
+      const data = await res.json();
+      if (
+        !Array.isArray(data.categories) ||
+        !Array.isArray(data.products) ||
+        !data.settings ||
+        typeof data.settings !== 'object'
+      ) {
+        throw new Error('Admin data response was incomplete');
+      }
+      setCategories(data.categories);
+      setProducts(data.products);
+      setSettings({ ...defaultSettings, ...data.settings });
+      setAdminDataReady(true);
+    } catch (error) {
+      console.error('Error fetching admin data:', error);
+      setAdminDataError('We couldn’t load your products and store settings.');
     }
   }, []);
 
@@ -373,6 +435,7 @@ export default function App() {
       if (res.ok) {
         const data = await res.json();
         setIsAuthenticated(true);
+        setAdminAuthStatus('signedIn');
         if (data.token) setAuthToken(data.token);
         await loadAdminData();
         return true;
@@ -388,7 +451,12 @@ export default function App() {
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch {}
     setIsAuthenticated(false);
+    setAdminAuthStatus('signedOut');
     setAuthToken(null);
+    setCategories([]);
+    setProducts([]);
+    setAdminDataReady(false);
+    setAdminDataError(null);
     await loadPublicData();
     navigate('/');
   };
@@ -581,6 +649,7 @@ export default function App() {
             currentPath={currentPath}
             onNavigate={navigate}
             settings={settings}
+            settingsStatus="ready"
             cartQuantity={cart.reduce((sum, item) => sum + item.quantity, 0)}
           />
           <main className="relative flex-1">
@@ -588,6 +657,7 @@ export default function App() {
           </main>
           <Footer
             settings={settings}
+            settingsStatus="ready"
             onNavigatePage={navigate}
             onNavigateCategory={(catName) => {
               setSelectedCategoryName(catName);
@@ -598,22 +668,34 @@ export default function App() {
       ) : isAdminRecoveryRoute ? (
         <AdminPasswordRecoveryPage mode={currentPath === '/admin/forgot-password' ? 'request' : 'reset'} />
       ) : isAdminRoute ? (
-        <AdminPage
-          categories={categories}
-          products={products}
-          settings={settings}
-          isAuthenticated={isAuthenticated}
-          onLogin={handleLogin}
-          onLogout={handleLogout}
-          onNavigateWebsite={() => navigate('/')}
-          onSaveProduct={handleSaveProduct}
-          onDeleteProduct={handleDeleteProduct}
-          onSaveCategory={handleSaveCategory}
-          onDeleteCategory={handleDeleteCategory}
-          onReorderCategories={handleReorderCategories}
-          onSaveSettings={handleSaveSettings}
-          initialTab={adminInitialTab}
-        />
+        adminAuthStatus === 'checking' ? (
+          <PublicDataLoading page="your admin session" />
+        ) : adminAuthStatus === 'error' ? (
+          <AdminDataError message="We couldn’t verify your admin session." onRetry={checkAuth} />
+        ) : isAuthenticated && !adminDataReady ? (
+          adminDataError ? (
+            <AdminDataError message={adminDataError} onRetry={loadAdminData} />
+          ) : (
+            <PublicDataLoading page="admin content" />
+          )
+        ) : (
+          <AdminPage
+            categories={categories}
+            products={products}
+            settings={settings}
+            isAuthenticated={isAuthenticated}
+            onLogin={handleLogin}
+            onLogout={handleLogout}
+            onNavigateWebsite={() => navigate('/')}
+            onSaveProduct={handleSaveProduct}
+            onDeleteProduct={handleDeleteProduct}
+            onSaveCategory={handleSaveCategory}
+            onDeleteCategory={handleDeleteCategory}
+            onReorderCategories={handleReorderCategories}
+            onSaveSettings={handleSaveSettings}
+            initialTab={adminInitialTab}
+          />
+        )
       ) : (
         /* Public Customer-Facing Layout */
         <>
@@ -621,6 +703,7 @@ export default function App() {
             currentPath={currentPath}
             onNavigate={navigate}
             settings={settings}
+            settingsStatus={publicDataStatus}
             cartQuantity={cart.reduce((sum, item) => sum + item.quantity, 0)}
           />
 
@@ -631,13 +714,19 @@ export default function App() {
               <CustomerOrdersPage currentPath={currentPath} onNavigate={navigate} />
             )}
             {currentPath === '/' && (
-              <HomePage
-                categories={categories}
-                products={products}
-                settings={settings}
-                onNavigate={navigate}
-                onSelectProduct={handleOpenProduct}
-              />
+              isLoading ? (
+                <HomePageLoading />
+              ) : publicDataError ? (
+                <PublicDataError page="the homepage" onRetry={loadPublicData} />
+              ) : (
+                <HomePage
+                  categories={categories}
+                  products={products}
+                  settings={settings}
+                  onNavigate={navigate}
+                  onSelectProduct={handleOpenProduct}
+                />
+              )
             )}
 
             {currentPath === '/store' && (
@@ -752,6 +841,7 @@ export default function App() {
               <OrderStatusPage
                 token={decodeURIComponent(currentPath.split('/')[2] || '')}
                 settings={settings}
+                settingsReady={publicDataStatus === 'ready'}
                 onContinueShopping={() => navigate('/store')}
                 onPaymentVerified={handlePaymentVerified}
                 onRetry={retryOrder}
@@ -759,21 +849,33 @@ export default function App() {
             )}
 
             {currentPath === '/our-story' && (
-              <OurStoryPage
-                settings={settings}
-                onNavigate={navigate}
-              />
+              isLoading ? (
+                <PublicDataLoading page="our story" />
+              ) : publicDataError ? (
+                <PublicDataError page="our story" onRetry={loadPublicData} />
+              ) : (
+                <OurStoryPage settings={settings} onNavigate={navigate} />
+              )
             )}
 
             {currentPath === '/visit-us' && (
-              <VisitUsPage
-                settings={settings}
-                onNavigate={navigate}
-              />
+              isLoading ? (
+                <PublicDataLoading page="visit details" />
+              ) : publicDataError ? (
+                <PublicDataError page="visit details" onRetry={loadPublicData} />
+              ) : (
+                <VisitUsPage settings={settings} onNavigate={navigate} />
+              )
             )}
 
             {currentPath === '/privacy-policy' && (
-              <PrivacyPolicyPage settings={settings} />
+              isLoading ? (
+                <PublicDataLoading page="the privacy policy" />
+              ) : publicDataError ? (
+                <PublicDataError page="the privacy policy" onRetry={loadPublicData} />
+              ) : (
+                <PrivacyPolicyPage settings={settings} />
+              )
             )}
 
             {!isKnownPublicRoute && <NotFoundPage onNavigate={navigate} />}
@@ -781,6 +883,8 @@ export default function App() {
 
           <Footer
             settings={settings}
+            settingsStatus={publicDataStatus}
+            onRetrySettings={loadPublicData}
             onNavigatePage={navigate}
             onNavigateCategory={(catName) => {
               setSelectedCategoryName(catName);

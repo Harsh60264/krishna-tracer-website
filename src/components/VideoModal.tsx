@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { ProductVideoItem } from '../types';
 
@@ -11,6 +11,13 @@ interface VideoModalProps {
 export function VideoModal({ video, onClose, triggerElementRef }: VideoModalProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const [videoLoading, setVideoLoading] = useState(true);
+  const [videoError, setVideoError] = useState(false);
+
+  useEffect(() => {
+    setVideoLoading(true);
+    setVideoError(false);
+  }, [video?.videoUrl]);
 
   useEffect(() => {
     // Focus close button on open
@@ -40,6 +47,12 @@ export function VideoModal({ video, onClose, triggerElementRef }: VideoModalProp
       videoRef.current.currentTime = 0;
     }
     onClose();
+  };
+
+  const retryVideo = () => {
+    setVideoError(false);
+    setVideoLoading(true);
+    videoRef.current?.load();
   };
 
   return (
@@ -74,15 +87,44 @@ export function VideoModal({ video, onClose, triggerElementRef }: VideoModalProp
           <video
             ref={videoRef}
             src={video.videoUrl}
-            poster={video.posterImage}
+            poster={video.posterImage || '/assets/images/image-unavailable.svg'}
             controls
             autoPlay
             playsInline
             preload="metadata"
             className="w-full h-full object-contain"
+            onLoadStart={() => {
+              setVideoLoading(true);
+              setVideoError(false);
+            }}
+            onLoadedData={() => {
+              setVideoLoading(false);
+              setVideoError(false);
+            }}
+            onError={() => {
+              setVideoLoading(false);
+              setVideoError(true);
+            }}
           >
             Your browser does not support HTML5 video.
           </video>
+          {videoLoading && !videoError && (
+            <p role="status" className="pointer-events-none absolute rounded-full bg-[#FFF8EE]/90 px-4 py-2 text-sm text-[#682D42]">
+              Loading video…
+            </p>
+          )}
+          {videoError && (
+            <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#FFF8EE]/95 px-5 text-center text-sm text-[#682D42]">
+              <p>This video could not be loaded.</p>
+              <button
+                type="button"
+                onClick={retryVideo}
+                className="rounded-full bg-[#682D42] px-4 py-2 font-semibold text-[#FFF8EE] hover:bg-[#4F1E30]"
+              >
+                Try again
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Footer info */}

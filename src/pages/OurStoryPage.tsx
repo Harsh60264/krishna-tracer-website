@@ -1,3 +1,4 @@
+import { SafeImage } from '../components/SafeImage';
 import React from 'react';
 import { ArrowRight, MessageCircle } from 'lucide-react';
 import { FloralCorner, FloralDivider } from '../components/Ornaments';
@@ -21,7 +22,7 @@ export function OurStoryPage({ settings, onNavigate }: OurStoryPageProps) {
             {/* Left Photo */}
             <div className="lg:col-span-6">
               <div className="rounded-2xl overflow-hidden border border-[#B58A42]/40 shadow-xl aspect-[4/3] bg-[#F6DCE3]/30 relative">
-                <img
+                <SafeImage
                   src="/assets/images/collections_hero_clean.jpg"
                   alt="Krishna Tracer Heritage Craftsmanship"
                   className="w-full h-full object-cover"
@@ -83,14 +84,11 @@ export function OurStoryPage({ settings, onNavigate }: OurStoryPageProps) {
                 For your celebrations
               </h3>
               <div className="w-full aspect-[16/9] rounded-lg overflow-hidden bg-[#F6DCE3]/40 border border-[#B58A42]/20 mb-4">
-                <img
+                <SafeImage
                   src="/assets/images/story_celebrations.jpg"
                   alt="Wedding celebration essentials"
                   className="w-full h-full object-cover"
                   loading="lazy"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/assets/images/prod_laces.jpg';
-                  }}
                 />
               </div>
               <p className="text-xs sm:text-sm text-[#352D2F]/75 leading-relaxed">
@@ -104,14 +102,11 @@ export function OurStoryPage({ settings, onNavigate }: OurStoryPageProps) {
                 For your devotion
               </h3>
               <div className="w-full aspect-[16/9] rounded-lg overflow-hidden bg-[#F6DCE3]/40 border border-[#B58A42]/20 mb-4">
-                <img
+                <SafeImage
                   src="/assets/images/story_devotion.jpg"
                   alt="Bhagwan Ji Shringaar poshaak and accessories"
                   className="w-full h-full object-cover"
                   loading="lazy"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/assets/images/prod_shringaar.jpg';
-                  }}
                 />
               </div>
               <p className="text-xs sm:text-sm text-[#352D2F]/75 leading-relaxed">
@@ -125,14 +120,11 @@ export function OurStoryPage({ settings, onNavigate }: OurStoryPageProps) {
                 For your creativity
               </h3>
               <div className="w-full aspect-[16/9] rounded-lg overflow-hidden bg-[#F6DCE3]/40 border border-[#B58A42]/20 mb-4">
-                <img
+                <SafeImage
                   src="/assets/images/story_creativity.jpg"
                   alt="Artisan latkans, tassels and craft supplies"
                   className="w-full h-full object-cover"
                   loading="lazy"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/assets/images/prod_latkans.jpg';
-                  }}
                 />
               </div>
               <p className="text-xs sm:text-sm text-[#352D2F]/75 leading-relaxed">

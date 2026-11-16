@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { SafeImage } from '../components/SafeImage';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import type { StoreOrder, WebsiteSettings } from '../types';
 import { createWhatsAppGeneralLink } from '../utils/whatsapp';
@@ -6,6 +7,7 @@ import { createWhatsAppGeneralLink } from '../utils/whatsapp';
 interface OrderStatusPageProps {
   token: string;
   settings: WebsiteSettings;
+  settingsReady?: boolean;
   onContinueShopping: () => void;
   onPaymentVerified: (statusToken: string) => void;
   onRetry: (items: Array<{ productId: string; variantId?: string; quantity: number }>, purchasedCartEntries: Array<{ productId: string; variantId?: string; quantity: number }> | null) => void;
@@ -15,16 +17,25 @@ function money(value: number): string {
   return `₹${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
-export function OrderStatusPage({ token, settings, onContinueShopping, onPaymentVerified, onRetry }: OrderStatusPageProps) {
+export function OrderStatusPage({
+  token,
+  settings,
+  settingsReady = true,
+  onContinueShopping,
+  onPaymentVerified,
+  onRetry,
+}: OrderStatusPageProps) {
   const [order, setOrder] = useState<StoreOrder | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const requestInFlight = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (!token) return;
+    if (!token || requestInFlight.current) return;
+    requestInFlight.current = true;
     setRefreshing(true);
     try {
-      const response = await fetch(`/api/public/orders/status/${encodeURIComponent(token)}`);
+      const response = await fetch(`/api/public/orders/status/${encodeURIComponent(token)}`, { cache: 'no-store' });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not retrieve this order.');
       setOrder(data.order as StoreOrder);
@@ -32,6 +43,7 @@ export function OrderStatusPage({ token, settings, onContinueShopping, onPayment
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not retrieve this order.');
     } finally {
+      requestInFlight.current = false;
       setRefreshing(false);
     }
   }, [token]);
@@ -111,7 +123,7 @@ export function OrderStatusPage({ token, settings, onContinueShopping, onPayment
                   image: order.item.image,
                 }]).map((item, index) => (
                   <div key={`${item.productId}:${item.variantId || ''}:${index}`} className="flex gap-3">
-                    <img src={item.image} alt="" className="h-20 w-20 shrink-0 rounded-lg border border-[#B58A42]/30 object-cover" />
+                    <SafeImage src={item.image} alt="" className="h-20 w-20 shrink-0 rounded-lg border border-[#B58A42]/30 object-cover" />
                     <div className="min-w-0">
                       <p className="font-serif font-bold text-[#682D42]">{item.name}</p>
                       {item.variantLabel && <p className="text-sm text-[#352D2F]/75">{item.variantLabel}</p>}
@@ -148,15 +160,17 @@ export function OrderStatusPage({ token, settings, onContinueShopping, onPayment
               <p role="alert" className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Please contact the store to confirm fulfilment of this order.</p>
             )}
             <div className="mt-6 flex flex-col-reverse sm:flex-row gap-3">
-              <a
-                href={createWhatsAppGeneralLink(settings.whatsappNumber)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg border border-[#B58A42]/60 px-4 py-2 text-sm font-medium text-[#682D42] hover:bg-[#F6DCE3]/40"
-              >
-                Contact Krishna Tracer
-              </a>
-              <button onClick={onContinueShopping} className="min-h-11 flex-1 rounded-lg bg-[#682D42] px-4 py-2 text-sm font-semibold text-[#FFF8EE] hover:bg-[#4F1E30]">
+              {settingsReady && (
+                <a
+                  href={createWhatsAppGeneralLink(settings.whatsappNumber)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg border border-[#B58A42]/60 px-4 py-2 text-sm font-medium text-[#682D42] hover:bg-[#F6DCE3]/40"
+                >
+                  Contact Krishna Tracer
+                </a>
+              )}
+              <button onClick={onContinueShopping} className={`min-h-11 rounded-lg bg-[#682D42] px-4 py-2 text-sm font-semibold text-[#FFF8EE] hover:bg-[#4F1E30] ${settingsReady ? 'flex-1' : 'w-full'}`}>
                 Continue Shopping
               </button>
             </div>

@@ -1,3 +1,4 @@
+import { SafeImage } from './SafeImage';
 import React, { useEffect, useRef, useState } from 'react';
 import { MessageCircle, X } from 'lucide-react';
 import type { Product, Category } from '../types';
@@ -119,14 +120,11 @@ export function ProductCard({ product, category, whatsappNumber, onShopNow, onAd
         className="relative block aspect-[4/3] w-full overflow-hidden bg-[#F6DCE3]/40 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#B58A42]"
         aria-label={`View details for ${product.name}`}
       >
-        <img
+        <SafeImage
           src={product.image}
           alt={product.name}
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           loading="lazy"
-          onError={(event) => {
-            (event.target as HTMLImageElement).src = '/assets/images/prod_thali.jpg';
-          }}
         />
       </a>
 

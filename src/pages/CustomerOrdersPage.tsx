@@ -1,3 +1,4 @@
+import { SafeImage } from '../components/SafeImage';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Circle, Clock3, Download, LogOut, Mail, Package, Truck } from 'lucide-react';
 import type { FulfilmentStatus, StoreOrder } from '../types';
@@ -597,7 +598,7 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
               (customerOrder.paymentMethod === 'Cash on Delivery' && customerOrder.paymentStatus === 'PENDING');
             return (
               <article key={customerOrder.reference} className="grid gap-4 rounded-2xl border border-[#B58A42]/40 bg-white/55 p-4 shadow-sm sm:grid-cols-[112px_minmax(0,1fr)_auto] sm:items-center sm:gap-5 sm:p-5">
-                <img src={firstItem.image} alt={firstItem.name} className="h-28 w-full rounded-xl object-cover sm:h-28 sm:w-28" />
+                <SafeImage src={firstItem.image} alt={firstItem.name} className="h-28 w-full rounded-xl object-cover sm:h-28 sm:w-28" />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-[#352D2F]/65">Order No.</span>
@@ -672,7 +673,7 @@ function OrderDetails({ order, onNavigate }: { order: CustomerOrder; onNavigate:
       <div className="mt-6 divide-y divide-[#B58A42]/20 rounded-xl border border-[#B58A42]/30">
         {items.map((item, index) => (
           <div key={`${item.productId}-${index}`} className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3 p-3 sm:grid-cols-[88px_minmax(0,1fr)_auto] sm:p-4">
-            <img src={item.image} alt={item.name} className="h-16 w-[72px] rounded-lg object-cover sm:h-20 sm:w-[88px]" />
+            <SafeImage src={item.image} alt={item.name} className="h-16 w-[72px] rounded-lg object-cover sm:h-20 sm:w-[88px]" />
             <div className="min-w-0">
               <h3 className="font-serif font-bold text-[#682D42]">{item.name}</h3>
               {item.variantLabel && <p className="text-xs text-[#352D2F]/65">{item.variantLabel}</p>}

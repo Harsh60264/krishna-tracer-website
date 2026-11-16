@@ -1,3 +1,4 @@
+import { SafeImage } from './SafeImage';
 import React from 'react';
 
 /**
@@ -163,7 +164,7 @@ export function BrandLogo({
       className={`relative inline-flex items-center justify-center shrink-0 rounded-full overflow-hidden border border-[#B58A42]/40 bg-[#FFF8EE] shadow-sm ${className}`}
       style={{ width: `${size}px`, height: `${size}px` }}
     >
-      <img
+      <SafeImage
         src="/assets/images/logo_emblem.png"
         alt="Krishna Tracer Est 1955 Logo"
         className="w-full h-full object-cover"

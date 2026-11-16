@@ -1706,7 +1706,7 @@ app.get('/api/public/data', (_req: Request, res: Response) => {
 
   const publicSettings = safeWebsiteSettings();
   delete publicSettings.serviceablePinCodes;
-  res.json({
+  res.set('Cache-Control', 'no-store').json({
     categories: visibleCategories,
     products: visibleProducts,
     settings: {

@@ -1,3 +1,4 @@
+import { SafeImage } from '../components/SafeImage';
 import React, { useState, useRef } from 'react';
 import {
   Package,
@@ -212,7 +213,7 @@ export function AdminPage({
     currentVideos.push({
       id: `vid-${Date.now()}`,
       title: `Product highlight ${newIdx}`,
-      posterImage: '/assets/images/prod_wedding_thali.jpg',
+      posterImage: '/assets/images/prod_thali_clean.jpg',
       videoUrl: '/assets/videos/lace_detailing.mp4',
       displayOrder: newIdx,
       isVisible: true,
@@ -683,13 +684,10 @@ export function AdminPage({
                       <tr key={p.id} className="hover:bg-[#F6DCE3]/20 transition-colors">
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-3">
-                            <img
+                            <SafeImage
                               src={p.image}
                               alt=""
                               className="w-10 h-10 rounded-md object-cover border border-[#B58A42]/30"
-                              onError={(e) => {
-                                (e.target as HTMLImageElement).src = '/assets/images/prod_thali.jpg';
-                              }}
                             />
                             <span className="font-serif font-bold text-sm text-[#682D42]">
                               {p.name}
@@ -775,13 +773,10 @@ export function AdminPage({
                     key={p.id}
                     className="bg-[#FFF8EE] rounded-xl border border-[#B58A42]/30 p-3.5 shadow-2xs flex gap-3"
                   >
-                    <img
+                    <SafeImage
                       src={p.image}
                       alt=""
                       className="w-16 h-16 rounded-lg object-cover border border-[#B58A42]/30 shrink-0"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = '/assets/images/prod_thali.jpg';
-                      }}
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-1">
@@ -919,7 +914,7 @@ export function AdminPage({
                     {/* Photo preview & upload */}
                     <div className="md:col-span-4 flex flex-col items-center">
                       <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-white border border-[#B58A42]/40 relative shadow-2xs">
-                        <img
+                        <SafeImage
                           src={editingProduct.image || '/assets/images/prod_thali.jpg'}
                           alt="Product"
                           className="w-full h-full object-cover"
@@ -974,7 +969,7 @@ export function AdminPage({
                         <div className="mt-2 flex flex-wrap gap-2">
                           {(editingProduct.additionalImages || []).map((image, index) => (
                             <div key={`${image}-${index}`} className="relative">
-                              <img src={image} alt={`Additional product image ${index + 1}`} className="h-14 w-14 rounded-md border border-[#B58A42]/35 object-cover" />
+                              <SafeImage src={image} alt={`Additional product image ${index + 1}`} className="h-14 w-14 rounded-md border border-[#B58A42]/35 object-cover" />
                               <button
                                 type="button"
                                 onClick={() => setEditingProduct((previous) => previous ? {
@@ -1359,13 +1354,10 @@ export function AdminPage({
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <img
+                          <SafeImage
                             src={c.image}
                             alt=""
                             className="w-10 h-10 rounded-md object-cover border border-[#B58A42]/30"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).src = '/assets/images/cat_wedding.jpg';
-                            }}
                           />
                           <span className="font-serif font-bold text-sm text-[#682D42]">
                             {c.name}
@@ -1422,13 +1414,10 @@ export function AdminPage({
                     <span className="font-mono font-bold text-sm text-[#682D42] w-4">
                       {idx + 1}
                     </span>
-                    <img
+                    <SafeImage
                       src={c.image}
                       alt=""
                       className="w-12 h-12 rounded-lg object-cover border border-[#B58A42]/30 shrink-0"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = '/assets/images/cat_wedding.jpg';
-                      }}
                     />
                     <div>
                       <h3 className="font-serif font-bold text-sm text-[#682D42]">
@@ -1509,7 +1498,7 @@ export function AdminPage({
                     {/* Category Image */}
                     <div className="md:col-span-4 flex flex-col items-center">
                       <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-white border border-[#B58A42]/40 relative shadow-2xs">
-                        <img
+                        <SafeImage
                           src={editingCategory.image || '/assets/images/cat_wedding.jpg'}
                           alt="Category"
                           className="w-full h-full object-cover"
@@ -1777,7 +1766,7 @@ export function AdminPage({
                             Hero photograph
                           </label>
                           <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-white border border-[#B58A42]/40 relative shadow-inner">
-                            <img
+                            <SafeImage
                               src={localSettings.heroImage}
                               alt="Hero Preview"
                               className="w-full h-full object-cover"
@@ -1983,7 +1972,7 @@ export function AdminPage({
                               {/* Poster Area */}
                               <div className="flex items-center sm:items-start gap-3 w-full sm:w-auto shrink-0 min-w-0">
                                 <div className="w-20 aspect-[3/4] rounded-lg overflow-hidden bg-stone-100 border border-[#B58A42]/40 shrink-0 relative group">
-                                  <img
+                                  <SafeImage
                                     src={vid.posterImage}
                                     alt={vid.title}
                                     className="w-full h-full object-cover"
@@ -2150,7 +2139,7 @@ export function AdminPage({
                             Story image
                           </label>
                           <div className="w-full aspect-[16/10] rounded-xl overflow-hidden bg-white border border-[#B58A42]/40 relative shadow-inner">
-                            <img
+                            <SafeImage
                               src={localSettings.storyImage || '/assets/images/story_shop_detail.jpg'}
                               alt="Story Preview"
                               className="w-full h-full object-cover"
@@ -2389,7 +2378,7 @@ export function AdminPage({
                           {localSettings.visitShopPhoto ? (
                             <div className="space-y-2">
                               <div className="w-full aspect-[16/10] rounded-xl overflow-hidden bg-white border border-[#B58A42]/40 relative">
-                                <img
+                                <SafeImage
                                   src={localSettings.visitShopPhoto}
                                   alt="Shop Front"
                                   className="w-full h-full object-cover"

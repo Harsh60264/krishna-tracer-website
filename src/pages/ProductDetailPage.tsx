@@ -1,3 +1,4 @@
+import { SafeImage } from '../components/SafeImage';
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus, ShoppingCart } from 'lucide-react';
 import type { Category, Product } from '../types';
@@ -74,7 +75,7 @@ export function ProductDetailPage({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-8 items-start">
           <section aria-label={`${product.name} images`}>
             <div className="relative aspect-square overflow-hidden rounded-xl border border-[#B58A42]/35 bg-[#F6DCE3]/30">
-              <img src={selectedImage} alt={product.name} className="w-full h-full object-cover" />
+              <SafeImage src={selectedImage} alt={product.name} className="w-full h-full object-cover" />
               {images.length > 1 && (
                 <>
                   <button
@@ -107,7 +108,7 @@ export function ProductDetailPage({
                     aria-pressed={activeImage === index}
                     className={`w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-lg overflow-hidden border-2 ${activeImage === index ? 'border-[#682D42]' : 'border-[#B58A42]/40'}`}
                   >
-                    <img src={image} alt="" className="w-full h-full object-cover" />
+                    <SafeImage src={image} alt="" className="w-full h-full object-cover" />
                   </button>
                 ))}
               </div>

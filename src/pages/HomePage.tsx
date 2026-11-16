@@ -13,6 +13,7 @@ import {
   FloralDivider,
   PhotoEnquiryGraphic,
 } from '../components/Ornaments';
+import { SafeImage } from '../components/SafeImage';
 import { SpotlightStrip } from '../components/SpotlightStrip';
 import { VideoModal } from '../components/VideoModal';
 import {
@@ -21,12 +22,94 @@ import {
 } from '../utils/whatsapp';
 import type { Category, Product, WebsiteSettings, ProductVideoItem } from '../types';
 
+const defaultHeroHeadline = 'Little details. Beautiful celebrations.';
+const defaultHeroSupportingText =
+  'Wedding essentials, divine shringaar and festive décor — all in one place.';
+
 interface HomePageProps {
   categories: Category[];
   products: Product[];
   settings: WebsiteSettings;
   onNavigate: (path: string) => void;
   onSelectProduct: (product: Product) => void;
+}
+
+function HeroPhotograph({ src, alt, className }: { src: string; alt: string; className: string }) {
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const isLoaded = Boolean(src) && loadedSrc === src;
+  const hasFailed = !src || failedSrc === src;
+
+  return (
+    <>
+      {!isLoaded && (
+        <div
+          role={hasFailed ? 'alert' : 'status'}
+          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#F6DCE3]/30 px-4 text-center text-sm text-[#682D42]"
+        >
+          {hasFailed ? (
+            <>
+              <span>The hero image could not be loaded.</span>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="rounded-full border border-[#B58A42]/60 bg-[#FFF8EE] px-4 py-2 text-xs font-semibold text-[#682D42] hover:bg-[#F6DCE3]/40"
+              >
+                Reload to retry
+              </button>
+            </>
+          ) : (
+            <span className="h-full w-full animate-pulse bg-[#F6DCE3]/40" aria-hidden="true" />
+          )}
+        </div>
+      )}
+      {src && (
+        <img
+          src={src}
+          alt={alt}
+          className={`${className} transition-opacity duration-200 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+          loading="eager"
+          onLoad={() => setLoadedSrc(src)}
+          onError={() => setFailedSrc(src)}
+        />
+      )}
+    </>
+  );
+}
+
+export function HomePageLoading() {
+  return (
+    <>
+      <section
+        aria-label="Loading homepage"
+        aria-busy="true"
+        className="relative hidden min-h-[580px] w-full items-center overflow-hidden border-b border-[#B58A42]/15 bg-[#FFF8EE] md:flex lg:min-h-[620px] xl:min-h-[650px]"
+      >
+        <div className="absolute right-0 top-0 h-full w-[58%] animate-pulse bg-[#F6DCE3]/40 lg:w-[60%] xl:w-[62%]" />
+        <div className="relative z-10 w-full space-y-5 pl-[5%] pr-4 lg:pl-[6%] xl:pl-[7%]">
+          <div className="h-3 w-56 animate-pulse rounded bg-[#F6DCE3]" />
+          <div className="space-y-3">
+            <div className="h-12 w-72 animate-pulse rounded bg-[#F6DCE3]/80" />
+            <div className="h-12 w-64 animate-pulse rounded bg-[#F6DCE3]/80" />
+            <div className="h-12 w-56 animate-pulse rounded bg-[#F6DCE3]/80" />
+          </div>
+          <div className="h-4 w-80 animate-pulse rounded bg-[#F6DCE3]/70" />
+          <div className="h-12 w-[280px] animate-pulse rounded-lg bg-[#F6DCE3] lg:w-[310px]" />
+        </div>
+      </section>
+      <section
+        aria-label="Loading homepage"
+        aria-busy="true"
+        className="flex flex-col items-center overflow-hidden border-b border-[#B58A42]/15 bg-[#FFF8EE] px-4 pb-8 pt-7 text-center md:hidden"
+      >
+        <div className="mb-3 h-3 w-52 animate-pulse rounded bg-[#F6DCE3]" />
+        <div className="mb-3 h-10 w-72 max-w-full animate-pulse rounded bg-[#F6DCE3]/80" />
+        <div className="mb-5 h-4 w-64 max-w-full animate-pulse rounded bg-[#F6DCE3]/70" />
+        <div className="mb-6 aspect-[16/10] w-full max-w-md animate-pulse bg-[#F6DCE3]/40" />
+        <div className="h-[50px] w-full max-w-[300px] animate-pulse rounded-lg bg-[#F6DCE3]" />
+      </section>
+    </>
+  );
 }
 
 export function HomePage({
@@ -38,6 +121,9 @@ export function HomePage({
 }: HomePageProps) {
   const whatsappGeneralUrl = createWhatsAppGeneralLink(settings.whatsappNumber);
   const whatsappPhotoEnquiryUrl = createWhatsAppPhotoEnquiryLink(settings.whatsappNumber);
+  const heroHeadline = settings.heroHeadline.trim() || defaultHeroHeadline;
+  const heroSupportingText = settings.heroSupportingText.trim() || defaultHeroSupportingText;
+  const isDefaultHeroHeadline = heroHeadline === defaultHeroHeadline;
 
   // Active video modal state
   const [activeVideo, setActiveVideo] = useState<ProductVideoItem | null>(null);
@@ -69,15 +155,11 @@ export function HomePage({
       {/* --- DESKTOP HERO (md and above) --- */}
       <section className="hidden md:flex relative w-full bg-[#FFF8EE] min-h-[580px] lg:min-h-[620px] xl:min-h-[650px] overflow-hidden items-center border-b border-[#B58A42]/15">
         {/* Full-bleed Right Photography (occupies ~58-60% width, spans top to bottom and right edge) */}
-        <div className="absolute right-0 top-0 bottom-0 w-[58%] lg:w-[60%] xl:w-[62%] h-full z-0 overflow-hidden">
-          <img
+        <div className="absolute right-0 top-0 bottom-0 w-[58%] lg:w-[60%] xl:w-[62%] h-full z-0 overflow-hidden bg-[#F6DCE3]/30">
+          <HeroPhotograph
             src={settings.heroImage}
             alt="Krishna Tracer Wedding Details & Shringaar"
-            className="w-full h-full object-cover object-[24%_center] xl:object-[20%_center]"
-            loading="eager"
-            onError={(e) => {
-              (e.target as HTMLImageElement).src = '/assets/images/collections_hero_clean.jpg';
-            }}
+            className="h-full w-full object-cover object-[24%_center] xl:object-[20%_center]"
           />
           {/* Subtle horizontal cream-to-transparent fade across the left edge of the photo */}
           <div className="absolute inset-y-0 left-0 w-36 lg:w-48 xl:w-64 bg-gradient-to-r from-[#FFF8EE] via-[#FFF8EE]/80 via-35% to-transparent pointer-events-none" />
@@ -103,9 +185,9 @@ export function HomePage({
 
             {/* Serif Heading with exact desktop line breaks */}
             <h1 className="font-serif text-5xl lg:text-[68px] xl:text-[74px] font-normal text-[#682D42] leading-[1.08] tracking-tight mb-3">
-              Little details.<br />
-              Beautiful<br />
-              celebrations.
+              {isDefaultHeroHeadline ? (
+                <>Little details.<br />Beautiful<br />celebrations.</>
+              ) : heroHeadline}
             </h1>
 
             {/* Thin gold decorative divider */}
@@ -115,8 +197,7 @@ export function HomePage({
 
             {/* Supporting description in serif, constrained to short lines */}
             <p className="font-serif text-lg lg:text-[21px] text-[#682D42]/90 leading-snug max-w-[420px] mb-8">
-              Wedding essentials, divine shringaar<br />
-              and festive décor — all in one place.
+              {heroSupportingText}
             </p>
 
             {/* Vertically stacked primary and secondary actions */}
@@ -151,7 +232,9 @@ export function HomePage({
 
         {/* Heading: approx 36-42px adjusted for narrow screens */}
         <h1 className="font-serif text-3xl sm:text-4xl font-normal text-[#682D42] leading-[1.15] tracking-tight mb-2.5 px-2">
-          Little details.<br />Beautiful celebrations.
+          {isDefaultHeroHeadline ? (
+            <>Little details.<br />Beautiful celebrations.</>
+          ) : heroHeadline}
         </h1>
 
         {/* Floral center divider */}
@@ -161,19 +244,15 @@ export function HomePage({
 
         {/* Supporting description */}
         <p className="font-serif text-base text-[#682D42]/90 leading-snug px-3 max-w-sm mb-5">
-          Wedding essentials, divine shringaar and festive décor — all in one place.
+          {heroSupportingText}
         </p>
 
         {/* Large clean product photography spanning mobile hero width */}
         <div className="w-full max-w-md aspect-[16/10] overflow-hidden bg-[#F6DCE3]/30 mb-6 relative">
-          <img
+          <HeroPhotograph
             src={settings.heroImage}
             alt="Krishna Tracer Wedding Essentials and Shringaar"
-            className="w-full h-full object-cover"
-            loading="eager"
-            onError={(e) => {
-              (e.target as HTMLImageElement).src = '/assets/images/collections_hero_clean.jpg';
-            }}
+            className="h-full w-full object-cover"
           />
         </div>
 
@@ -227,14 +306,11 @@ export function HomePage({
                 className="group flex flex-col rounded-xl overflow-hidden border border-[#B58A42]/40 bg-[#FFF8EE] shadow-xs hover:shadow-md hover:border-[#682D42] transition-all text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B58A42]"
               >
                 <div className="w-full aspect-[4/3] overflow-hidden bg-[#F6DCE3]/40 relative">
-                  <img
+                  <SafeImage
                     src={cat.image}
                     alt={cat.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     loading="lazy"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/assets/images/cat_wedding.jpg';
-                    }}
                   />
                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
                 </div>
@@ -260,14 +336,11 @@ export function HomePage({
                   }`}
                 >
                   <div className="w-full aspect-[16/10] sm:aspect-[4/3] overflow-hidden bg-[#F6DCE3]/40 relative">
-                    <img
+                    <SafeImage
                       src={cat.image}
                       alt={cat.name}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       loading="lazy"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = '/assets/images/cat_wedding.jpg';
-                      }}
                     />
                   </div>
                   <div className="py-2.5 px-2 bg-[#FFF8EE] border-t border-[#B58A42]/30">
@@ -313,7 +386,7 @@ export function HomePage({
                 >
                   {/* Portrait Video Thumbnail with Play Button */}
                   <div className="relative aspect-[3/4] bg-[#FFF8EE] overflow-hidden">
-                    <img
+                    <SafeImage
                       src={video.posterImage}
                       alt={video.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -354,7 +427,7 @@ export function HomePage({
                   className="w-48 shrink-0 snap-start flex flex-col rounded-xl overflow-hidden border border-[#B58A42]/40 bg-[#FFF8EE] shadow-xs"
                 >
                   <div className="relative aspect-[3/4] bg-[#FFF8EE] overflow-hidden">
-                    <img
+                    <SafeImage
                       src={video.posterImage}
                       alt={video.title}
                       className="w-full h-full object-cover"
@@ -395,14 +468,11 @@ export function HomePage({
               {/* Left Shop Detail Photo */}
               <div className="md:col-span-6">
                 <div className="rounded-2xl overflow-hidden border border-[#B58A42]/40 shadow-sm aspect-[16/10] bg-[#F6DCE3]/30 relative">
-                  <img
+                  <SafeImage
                     src={settings.storyImage || '/assets/images/story_shop_detail.jpg'}
                     alt="Krishna Tracer Heritage Collection & Laces"
                     className="w-full h-full object-cover"
                     loading="lazy"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/assets/images/prod_laces.jpg';
-                    }}
                   />
                 </div>
               </div>
@@ -499,7 +569,7 @@ export function HomePage({
               {/* If a real shop photo has been uploaded, render it */}
               {settings.visitShopPhoto ? (
                 <div className="w-full md:w-1/2 max-w-md aspect-[16/10] rounded-xl overflow-hidden border border-[#B58A42]/40 shadow-xs bg-[#F6DCE3]/30">
-                  <img
+                  <SafeImage
                     src={settings.visitShopPhoto}
                     alt="Krishna Tracer Store Front"
                     className="w-full h-full object-cover"

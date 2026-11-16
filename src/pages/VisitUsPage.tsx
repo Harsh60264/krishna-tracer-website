@@ -1,3 +1,4 @@
+import { SafeImage } from '../components/SafeImage';
 import React from 'react';
 import { MapPin, Phone, MessageCircle, Clock, Navigation, Gift, Sparkles, HelpCircle } from 'lucide-react';
 import { FloralCorner, FloralDivider } from '../components/Ornaments';
@@ -133,7 +134,7 @@ export function VisitUsPage({ settings, onNavigate }: VisitUsPageProps) {
             {/* Right Photo */}
             <div className="lg:col-span-6">
               <div className="rounded-2xl overflow-hidden border border-[#B58A42]/40 shadow-xl aspect-[4/3] bg-[#F6DCE3]/30">
-                <img
+                <SafeImage
                   src="/assets/images/collections_hero_clean.jpg"
                   alt="Krishna Tracer Store Visit"
                   className="w-full h-full object-cover"

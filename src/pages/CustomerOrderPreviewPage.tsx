@@ -1,3 +1,4 @@
+import { SafeImage } from '../components/SafeImage';
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Circle, Clock3, Mail, Package, Truck } from 'lucide-react';
 import { PreviewBadge } from '../components/PreviewBadge';
@@ -162,7 +163,7 @@ export function CustomerOrderPreviewPage({ currentPath, onNavigate }: CustomerOr
         <div className="space-y-4">
           {[previewOrder, previewDeliveredOrder].map((customerOrder) => (
             <article key={customerOrder.reference} className="grid gap-4 rounded-2xl border border-[#B58A42]/40 bg-white/55 p-4 shadow-sm sm:grid-cols-[112px_minmax(0,1fr)_auto] sm:items-center sm:gap-5 sm:p-5">
-              <img src={customerOrder.items[0].image} alt={customerOrder.items[0].name} className="h-28 w-full rounded-xl object-cover sm:h-28 sm:w-28" />
+              <SafeImage src={customerOrder.items[0].image} alt={customerOrder.items[0].name} className="h-28 w-full rounded-xl object-cover sm:h-28 sm:w-28" />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-xs text-[#352D2F]/65">Order No.</p>
@@ -215,7 +216,7 @@ export function CustomerOrderPreviewPage({ currentPath, onNavigate }: CustomerOr
           </p>
 
           <div className="mt-6 grid gap-4 rounded-xl border border-[#B58A42]/35 p-4 text-left sm:grid-cols-[88px_minmax(0,1fr)_auto] sm:items-center">
-            <img src={order.items[0].image} alt={order.items[0].name} className="h-20 w-20 rounded-lg object-cover" />
+            <SafeImage src={order.items[0].image} alt={order.items[0].name} className="h-20 w-20 rounded-lg object-cover" />
             <div>
               <h2 className="font-serif text-lg font-bold text-[#682D42]">{order.items[0].name}</h2>
               <p className="text-sm text-[#352D2F]/70">Qty: {order.items[0].quantity} {order.items[0].unit}</p>

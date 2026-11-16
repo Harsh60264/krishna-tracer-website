@@ -1,3 +1,4 @@
+import { SafeImage } from './SafeImage';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -437,7 +438,7 @@ function OrderDetail({
             </div>
             {order.items.map((item) => (
               <div key={item.productId} className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-3 border-b border-[#B58A42]/20 p-4 sm:grid-cols-[minmax(200px,1fr)_100px_130px_120px] sm:px-5">
-                <img src={item.image} alt="" className="h-16 w-16 rounded-lg object-cover sm:col-span-1" />
+                <SafeImage src={item.image} alt="" className="h-16 w-16 rounded-lg object-cover sm:col-span-1" />
                 <div className="min-w-0 sm:contents">
                   <p className="font-serif font-bold text-[#682D42]">{item.name}</p>
                   <p className="text-xs text-[#352D2F]/70 sm:text-sm">{item.quantity} {item.unit}</p>

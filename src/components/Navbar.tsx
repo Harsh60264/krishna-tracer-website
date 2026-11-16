@@ -15,9 +15,16 @@ interface NavbarProps {
   onNavigate: (path: string) => void;
   settings: WebsiteSettings;
   cartQuantity: number;
+  settingsStatus?: 'loading' | 'ready' | 'error';
 }
 
-export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: NavbarProps) {
+export function Navbar({
+  currentPath,
+  onNavigate,
+  settings,
+  cartQuantity,
+  settingsStatus = 'ready',
+}: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [customerSession, setCustomerSession] = useState<'checking' | 'signedOut' | 'signedIn' | 'unavailable'>('checking');
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -251,25 +258,33 @@ export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: Navb
             <ShoppingCart className="h-5 w-5" />
             {cartQuantity > 0 && <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-[#682D42] px-1 text-center text-[10px] leading-5 text-[#FFF8EE]">{cartQuantity > 99 ? '99+' : cartQuantity}</span>}
           </button>
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden items-center gap-2 rounded-full border border-[#B58A42]/80 bg-[#FFF8EE] px-4 py-2 text-xs font-semibold tracking-wide text-[#682D42] shadow-xs transition-all hover:bg-[#682D42] hover:text-[#FFF8EE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B58A42] lg:inline-flex"
-            aria-label="WhatsApp Us"
-          >
-            <MessageCircle className="w-3.5 h-3.5 text-emerald-600 fill-emerald-600/20" />
-            <span>WhatsApp Us</span>
-          </a>
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#B58A42]/50 bg-[#FFF8EE] text-[#682D42] text-xs lg:hidden"
-            aria-label="WhatsApp Us"
-          >
-            <MessageCircle className="w-4 h-4 text-emerald-600" />
-          </a>
+          {settingsStatus === 'ready' ? (
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden items-center gap-2 rounded-full border border-[#B58A42]/80 bg-[#FFF8EE] px-4 py-2 text-xs font-semibold tracking-wide text-[#682D42] shadow-xs transition-all hover:bg-[#682D42] hover:text-[#FFF8EE] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B58A42] lg:inline-flex"
+              aria-label="WhatsApp Us"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-emerald-600 fill-emerald-600/20" />
+              <span>WhatsApp Us</span>
+            </a>
+          ) : (
+            <span className="hidden h-9 w-[132px] animate-pulse rounded-full bg-[#F6DCE3]/60 lg:inline-flex" aria-hidden="true" />
+          )}
+          {settingsStatus === 'ready' ? (
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#B58A42]/50 bg-[#FFF8EE] text-[#682D42] text-xs lg:hidden"
+              aria-label="WhatsApp Us"
+            >
+              <MessageCircle className="w-4 h-4 text-emerald-600" />
+            </a>
+          ) : (
+            <span className="inline-flex h-10 w-10 animate-pulse rounded-full bg-[#F6DCE3]/60 lg:hidden" aria-hidden="true" />
+          )}
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -308,15 +323,21 @@ export function Navbar({ currentPath, onNavigate, settings, cartQuantity }: Navb
           </div>
 
           <div className="pt-3 border-t border-[#B58A42]/20 flex flex-col gap-3">
-            <a
-              href={whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2.5 w-full py-2.5 rounded-full bg-[#682D42] text-[#FFF8EE] text-sm font-medium tracking-wide shadow-xs"
-            >
-              <MessageCircle className="w-4 h-4 text-emerald-300" />
-              <span>Chat on WhatsApp</span>
-            </a>
+            {settingsStatus === 'ready' ? (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2.5 w-full py-2.5 rounded-full bg-[#682D42] text-[#FFF8EE] text-sm font-medium tracking-wide shadow-xs"
+              >
+                <MessageCircle className="w-4 h-4 text-emerald-300" />
+                <span>Chat on WhatsApp</span>
+              </a>
+            ) : (
+              <p role={settingsStatus === 'error' ? 'alert' : 'status'} className="py-2.5 text-center text-xs text-[#682D42]/75">
+                {settingsStatus === 'error' ? 'Store contact details are unavailable.' : 'Loading store contact details…'}
+              </p>
+            )}
 
             <div className="flex items-center justify-between text-xs text-[#352D2F]/70 pt-2 px-1">
               <span>Tilak Nagar, New Delhi</span>

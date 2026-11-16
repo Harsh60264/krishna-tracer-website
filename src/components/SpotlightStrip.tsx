@@ -1,3 +1,4 @@
+import { SafeImage } from './SafeImage';
 import React, { useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import type { Product } from '../types';
@@ -91,14 +92,11 @@ export function SpotlightStrip({ products, onSelectProduct }: SpotlightStripProp
               >
                 {/* Pure Clean Product Image without embedded text */}
                 <div className="w-full aspect-[4/3] bg-[#F6DCE3]/40 overflow-hidden relative">
-                  <img
+                  <SafeImage
                     src={prod.image}
                     alt=""
                     className="w-full h-full object-cover group-hover/card:scale-105 transition-transform duration-300"
                     loading="lazy"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/assets/images/prod_thali.jpg';
-                    }}
                   />
                 </div>
                 {/* HTML Text Label below the image */}
@@ -120,14 +118,11 @@ export function SpotlightStrip({ products, onSelectProduct }: SpotlightStripProp
                 className="w-40 sm:w-48 lg:w-52 bg-[#FFF8EE] rounded-xl border border-[#B58A42]/40 overflow-hidden flex flex-col text-center shadow-xs hover:shadow-md transition-all cursor-pointer group/card shrink-0"
               >
                 <div className="w-full aspect-[4/3] bg-[#F6DCE3]/40 overflow-hidden relative">
-                  <img
+                  <SafeImage
                     src={prod.image}
                     alt=""
                     className="w-full h-full object-cover group-hover/card:scale-105 transition-transform duration-300"
                     loading="lazy"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/assets/images/prod_thali.jpg';
-                    }}
                   />
                 </div>
                 <div className="py-2.5 px-2 bg-[#FFF8EE] border-t border-[#B58A42]/25">

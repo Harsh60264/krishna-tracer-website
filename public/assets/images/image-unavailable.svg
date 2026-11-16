@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" role="img" aria-labelledby="title">
+  <title id="title">Image unavailable</title>
+  <rect width="320" height="240" fill="#f6dce3"/>
+  <g fill="none" stroke="#682d42" stroke-linecap="round" stroke-linejoin="round" stroke-width="8">
+    <rect x="114" y="52" width="92" height="74" rx="10"/>
+    <circle cx="142" cy="76" r="7"/>
+    <path d="m122 114 24-23 18 17 13-12 21 18"/>
+  </g>
+  <text x="160" y="166" fill="#682d42" font-family="sans-serif" font-size="16" text-anchor="middle">Image unavailable</text>
+</svg>

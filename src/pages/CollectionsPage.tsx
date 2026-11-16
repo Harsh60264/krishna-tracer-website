@@ -1,3 +1,4 @@
+import { SafeImage } from '../components/SafeImage';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Search } from 'lucide-react';
 import { FloralCorner } from '../components/Ornaments';
@@ -152,7 +153,7 @@ export function CollectionsPage({
         <div className="hidden sm:flex relative w-full h-[280px] md:h-[300px] lg:h-[330px] items-center">
           {/* Right Product Photography filling top, bottom and right edges */}
           <div className="absolute inset-y-0 right-0 w-[55%] lg:w-[58%] h-full pointer-events-none overflow-hidden">
-            <img
+            <SafeImage
               src="/assets/images/collections_hero_clean.jpg"
               alt="Store — Wedding essentials, divine shringaar & thoughtful details"
               className="w-full h-full object-cover object-left"
@@ -253,7 +254,7 @@ export function CollectionsPage({
 
           {/* Clean product photograph spanning width */}
           <div className="w-full aspect-[21/9] overflow-hidden border-t border-[#B58A42]/20">
-            <img
+            <SafeImage
               src="/assets/images/collections_hero_clean.jpg"
               alt="Store Preview"
               className="w-full h-full object-cover"

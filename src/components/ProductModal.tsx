@@ -1,3 +1,4 @@
+import { SafeImage } from './SafeImage';
 import React, { useEffect, useState } from 'react';
 import { X, MessageCircle, Share2, Check, ExternalLink } from 'lucide-react';
 import type { Product, Category, WebsiteSettings } from '../types';
@@ -58,13 +59,10 @@ export function ProductModal({ product, category, settings, onClose }: ProductMo
 
         {/* Product Image */}
         <div className="w-full md:w-1/2 bg-[#F6DCE3]/30 min-h-[260px] md:min-h-[380px] relative overflow-hidden flex items-center justify-center">
-          <img
+          <SafeImage
             src={product.image}
             alt={product.name}
             className="w-full h-full object-cover"
-            onError={(e) => {
-              (e.target as HTMLImageElement).src = '/assets/images/prod_thali.jpg';
-            }}
           />
         </div>
 

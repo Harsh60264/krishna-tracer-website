@@ -1,3 +1,4 @@
+import { SafeImage } from './SafeImage';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Plus, Search, Trash2 } from 'lucide-react';
 import type { FulfilmentStatus, PaymentStatus, Product, StoreOrder } from '../types';
@@ -366,7 +367,7 @@ export function AdminOrders({ products, defaultDeliveryCharge }: AdminOrdersProp
                             image: order.item.image,
                           }]).map((item, index) => (
                             <div key={`${item.productId}:${item.variantId || ''}:${index}`} className="flex gap-3">
-                              <img src={item.image} alt="" className="h-16 w-16 rounded-lg object-cover" />
+                              <SafeImage src={item.image} alt="" className="h-16 w-16 rounded-lg object-cover" />
                               <div className="text-sm">
                                 <p className="font-semibold">{item.name}</p>
                                 {item.variantLabel && <p>{item.variantLabel}</p>}

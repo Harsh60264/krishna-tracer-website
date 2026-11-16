@@ -1,3 +1,4 @@
+import { SafeImage } from './SafeImage';
 import React, { useEffect, useRef } from 'react';
 
 export type HangingDecorationPlacement = 'upper-left' | 'upper-right' | 'upper-right-inner';
@@ -137,7 +138,7 @@ export function HangingDecoration({
       aria-hidden="true"
     >
       <span className="hanging-decoration__string" />
-      <img
+      <SafeImage
         className="hanging-decoration__lantern"
         src="/assets/images/hanging-lantern.svg"
         alt=""
