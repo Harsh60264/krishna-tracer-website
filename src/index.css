@@ -70,8 +70,20 @@
   width: var(--lantern-size);
   transform: rotate(0deg);
   transform-origin: 50% 0;
+  animation: hanging-sway var(--sway-duration, 8s) ease-in-out var(--sway-delay, 0s) infinite;
   will-change: transform;
   pointer-events: none;
+}
+
+@keyframes hanging-sway {
+  0%,
+  100% {
+    transform: rotate(var(--sway-start-angle, -2.5deg));
+  }
+
+  50% {
+    transform: rotate(var(--sway-end-angle, 2.5deg));
+  }
 }
 
 .hanging-decoration__string {
@@ -87,23 +99,35 @@
   width: 100%;
   height: auto;
   overflow: visible;
-  pointer-events: auto;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-drag: none;
+  pointer-events: none;
 }
 
 .hanging-decoration--upper-left {
   left: clamp(2px, 1.2vw, 18px);
+  --sway-duration: 8.6s;
+  --sway-delay: -1.7s;
+  --sway-start-angle: -2.8deg;
+  --sway-end-angle: 2.8deg;
 }
 
 .hanging-decoration--upper-right {
   right: clamp(2px, 1.2vw, 18px);
+  --sway-duration: 8.8s;
+  --sway-delay: -5.2s;
+  --sway-start-angle: -2.6deg;
+  --sway-end-angle: 2.6deg;
 }
 
 .hanging-decoration--upper-right-inner {
   right: clamp(28px, 5vw, 76px);
   display: none;
+  --sway-duration: 7.8s;
+  --sway-delay: -2.9s;
+  --sway-start-angle: -3deg;
+  --sway-end-angle: 3deg;
 }
 
 @media (min-width: 1024px) {
@@ -125,6 +149,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hanging-decoration {
+    animation: none !important;
     will-change: auto;
     transform: rotate(0deg) !important;
   }
