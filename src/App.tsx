@@ -80,10 +80,13 @@ function getCurrentPath(): string {
   let path = window.location.pathname || '/';
   const search = new URLSearchParams(window.location.search);
   const hash = new URLSearchParams(window.location.hash.slice(1));
+  const isGoogleAuthCallback = search.get('oauth') === 'google';
   const isRecoveryCallback =
-    hash.get('type') === 'recovery' ||
-    search.get('type') === 'recovery' ||
-    (search.get('error') === 'access_denied' && search.has('error_code'));
+    !isGoogleAuthCallback && (
+      hash.get('type') === 'recovery' ||
+      search.get('type') === 'recovery' ||
+      (search.get('error') === 'access_denied' && search.has('error_code'))
+    );
 
   if (isRecoveryCallback) {
     const resetUrl = new URL('/admin/reset-password', window.location.origin);

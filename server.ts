@@ -1502,6 +1502,81 @@ app.get('/api/customer/auth/me', async (req: Request, res: Response) => {
   }
 });
 
+app.get('/api/customer/auth/google/config', async (_req: Request, res: Response) => {
+  try {
+    const config = getSupabaseConfig();
+    const response = await fetch(`${config.url}/auth/v1/settings`, {
+      headers: { apikey: config.anonKey },
+    });
+    if (!response.ok) {
+      console.error(`Supabase Google provider status request failed (${response.status}).`);
+      res.status(503).json({ error: 'Google sign-in configuration is temporarily unavailable.' });
+      return;
+    }
+    const settings = await response.json() as { external?: { google?: unknown } };
+    res.set('Cache-Control', 'no-store').json({
+      supabaseUrl: config.url,
+      anonKey: config.anonKey,
+      googleEnabled: settings.external?.google === true,
+    });
+  } catch {
+    console.error('Supabase Google provider status request failed.');
+    res.status(503).json({ error: 'Google sign-in configuration is temporarily unavailable.' });
+  }
+});
+
+app.post('/api/customer/auth/google/session', async (req: Request, res: Response) => {
+  const origin = req.get('origin');
+  const host = req.get('host');
+  let sameOrigin = false;
+  if (origin && host) {
+    try {
+      const requestOrigin = new URL(origin);
+      sameOrigin = requestOrigin.host.toLowerCase() === host.toLowerCase() &&
+        (requestOrigin.protocol === 'http:' || requestOrigin.protocol === 'https:') &&
+        (process.env.VERCEL !== '1' || requestOrigin.protocol === 'https:');
+    } catch {
+      sameOrigin = false;
+    }
+  }
+  if (!sameOrigin) {
+    res.status(403).json({ error: 'Google sign-in request origin is invalid.' });
+    return;
+  }
+
+  const accessToken = typeof req.body?.accessToken === 'string' ? req.body.accessToken : '';
+  const refreshToken = typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : '';
+  const expiresIn = req.body?.expiresIn;
+  if (
+    !accessToken ||
+    accessToken.length > 8192 ||
+    !refreshToken ||
+    refreshToken.length > 8192 ||
+    (expiresIn !== undefined && (!Number.isSafeInteger(expiresIn) || expiresIn <= 0 || expiresIn > 86400))
+  ) {
+    res.status(400).json({ error: 'The Google sign-in session is invalid.' });
+    return;
+  }
+
+  try {
+    const config = getSupabaseConfig();
+    const identity = await getSupabaseCustomer(accessToken, config);
+    if (!identity) {
+      res.status(401).json({ error: 'Google sign-in could not be verified. Please try again.' });
+      return;
+    }
+    setCustomerSessionCookies(res, {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expires_in: expiresIn,
+    });
+    res.set('Cache-Control', 'no-store').json({ user: identity });
+  } catch {
+    console.error('Supabase Google customer session verification failed.');
+    res.status(503).json({ error: 'Google sign-in is temporarily unavailable.' });
+  }
+});
+
 app.post('/api/customer/auth/logout', async (req: Request, res: Response) => {
   const token = req.cookies?.customer_access_token;
   if (token) {

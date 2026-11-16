@@ -31,6 +31,22 @@ The existing local catalog and records remain in `data/database.json`. Do not re
 
 Customer sign-in uses 8-digit Supabase email codes and separate HTTP-only cookies; it does not grant admin access. Verify production email delivery after deployment.
 
+Google customer sign-in uses Supabase Auth with PKCE and exchanges the verified Supabase session for the same HTTP-only customer cookies. It uses the existing server-side `SUPABASE_URL` and `SUPABASE_ANON_KEY`; Google credentials do not belong in Vercel environment variables or frontend code.
+
+Before enabling it, create a Google OAuth client of type **Web application** and add these Authorized JavaScript origins:
+
+- `https://krishna-tracer.vercel.app`
+- `http://localhost:3000`
+
+Set its Authorized redirect URI to the Supabase callback for the current project: `https://dswxpjzhvkrmzpgmldzq.supabase.co/auth/v1/callback`.
+
+In Supabase **Authentication → Providers → Google**, enable Google and enter the Web client ID and secret. In **Authentication → URL Configuration**, keep the production Site URL as `https://krishna-tracer.vercel.app` and allow these app callback URLs:
+
+- `https://krishna-tracer.vercel.app/account**`
+- `http://localhost:3000/account**`
+
+The Supabase Auth callback is the same hosted project callback for local and production app sign-ins. After deployment, verify that `/api/customer/auth/google/config` reports the expected Supabase project and that Google is enabled.
+
 The Supabase database is the durable source of truth. Writes use a revision-checked transaction and synchronously update the relational tables, including stock reservations and payment records, so concurrent server instances cannot both reserve the same inventory snapshot. Public browser requests do not receive order/customer data or direct database credentials. Product media uploads use the service-role API and the public read-only `product-media` bucket.
 
 ## Products, shipping and Cashfree

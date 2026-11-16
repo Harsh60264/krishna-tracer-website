@@ -8,7 +8,10 @@ import {
   isValidCustomerOtp,
   normalizeCustomerOtp,
 } from '../utils/customerOtp';
-import { getCheckoutReturnFromSearch } from '../utils/checkoutReturn';
+import {
+  getCustomerAuthReturnTarget,
+  parseCustomerGoogleOAuthCallback,
+} from '../utils/customerOAuth';
 
 interface CustomerOrdersPageProps {
   currentPath: string;
@@ -18,6 +21,65 @@ interface CustomerOrdersPageProps {
 interface CustomerUser {
   id: string;
   email: string;
+}
+
+interface CustomerGoogleAuthConfig {
+  supabaseUrl: string;
+  anonKey: string;
+  googleEnabled: boolean;
+}
+
+const customerGoogleAuthStorageKey = 'krishna-tracer-customer-google';
+
+function GoogleMark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5 shrink-0">
+      <path fill="#4285F4" d="M43.6 20.5H42V20H24v8h11.3C33.6 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.3-.4-3.5z" />
+      <path fill="#34A853" d="M6.3 14.7l6.6 4.8C14.7 15.9 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.4 4 9.8 8.3 6.3 14.7z" />
+      <path fill="#FBBC05" d="M24 44c5.1 0 9.8-2 13.3-5.2l-6.2-5.2c-1.7 1.3-4 2.4-7.1 2.4-5.2 0-9.6-3.3-11.3-8l-6.6 5.1C9.6 39.3 16.2 44 24 44z" />
+      <path fill="#EA4335" d="M12.7 28c-.4-1.2-.7-2.6-.7-4s.3-2.8.7-4l-6.6-5.1C4.8 17.5 4 20.6 4 24c0 3.4.8 6.5 2.1 9.1L12.7 28z" />
+    </svg>
+  );
+}
+
+async function createCustomerGoogleAuthClient(config: CustomerGoogleAuthConfig) {
+  const { createClient } = await import('@supabase/supabase-js');
+  return createClient(config.supabaseUrl, config.anonKey, {
+    auth: {
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      flowType: 'pkce',
+      persistSession: true,
+      storage: window.sessionStorage,
+      storageKey: customerGoogleAuthStorageKey,
+    },
+  });
+}
+
+async function loadCustomerGoogleAuthConfig(): Promise<CustomerGoogleAuthConfig> {
+  const response = await fetch('/api/customer/auth/google/config', { cache: 'no-store' });
+  const data = await readJsonResponse<CustomerGoogleAuthConfig & { error?: string }>(response);
+  if (!response.ok || !data?.supabaseUrl || !data.anonKey) {
+    throw new Error(apiResponseError(data, response, 'Google sign-in is temporarily unavailable.'));
+  }
+  if (!data.googleEnabled) {
+    throw new Error('Google sign-in is not configured yet. You can continue with email.');
+  }
+  return data;
+}
+
+function clearCustomerGoogleOAuthStorage(): void {
+  window.sessionStorage.removeItem(customerGoogleAuthStorageKey);
+  window.sessionStorage.removeItem(`${customerGoogleAuthStorageKey}-code-verifier`);
+}
+
+function cleanCustomerGoogleOAuthCallbackUrl(): void {
+  const url = new URL(window.location.href);
+  for (const key of ['oauth', 'code', 'error', 'error_code', 'error_description', 'state']) {
+    url.searchParams.delete(key);
+  }
+  url.hash = '';
+  window.history.replaceState({}, '', `${url.pathname}${url.search}`);
 }
 
 type CustomerOrder = Pick<
@@ -82,6 +144,7 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
   const [code, setCode] = useState('');
   const [codeRequested, setCodeRequested] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [pageError, setPageError] = useState('');
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
@@ -89,7 +152,11 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [invoiceDownloadingReference, setInvoiceDownloadingReference] = useState<string | null>(null);
   const [invoiceErrorReference, setInvoiceErrorReference] = useState<string | null>(null);
-  const checkoutReturn = getCheckoutReturnFromSearch(window.location.search, window.location.origin);
+  const authReturnTo = getCustomerAuthReturnTarget(
+    window.location.search,
+    currentPath,
+    window.location.origin,
+  );
   const signingInForCheckout = new URLSearchParams(window.location.search).get('reason') === 'checkout';
 
   const orderRoute = currentPath.startsWith('/track-order/') || currentPath.startsWith('/order-confirmation/');
@@ -104,6 +171,69 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
 
   useEffect(() => {
     let active = true;
+    const callback = parseCustomerGoogleOAuthCallback(window.location.search, window.location.hash);
+
+    const clearCallback = () => {
+      try {
+        clearCustomerGoogleOAuthStorage();
+      } catch (error) {
+        console.error('Could not clear temporary Google sign-in data:', error);
+      }
+      cleanCustomerGoogleOAuthCallbackUrl();
+    };
+
+    if (callback.kind === 'error') {
+      clearCallback();
+      setAuthError(callback.message);
+      setAuthState('signedOut');
+      return () => { active = false; };
+    }
+
+    if (callback.kind === 'code') {
+      setGoogleBusy(true);
+      setAuthError('');
+      void (async () => {
+        try {
+          const config = await loadCustomerGoogleAuthConfig();
+          const supabase = await createCustomerGoogleAuthClient(config);
+          const { data: sessionData, error: exchangeError } =
+            await supabase.auth.exchangeCodeForSession(callback.code);
+          if (exchangeError || !sessionData.session?.access_token || !sessionData.session.refresh_token) {
+            throw new Error('Google sign-in expired or could not be verified. Please try again or continue with email.');
+          }
+
+          const response = await fetch('/api/customer/auth/google/session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              accessToken: sessionData.session.access_token,
+              refreshToken: sessionData.session.refresh_token,
+              expiresIn: sessionData.session.expires_in,
+            }),
+          });
+          const data = await readJsonResponse<{ user?: CustomerUser; error?: string }>(response);
+          if (!response.ok || !data?.user?.id || !data.user.email) {
+            throw new Error(apiResponseError(data, response, 'Could not verify Google sign-in.'));
+          }
+
+          clearCallback();
+          if (!active) return;
+          setUser(data.user);
+          setAuthState('signedIn');
+          notifyCustomerAuthChange(true);
+          onNavigate(authReturnTo);
+        } catch (error) {
+          clearCallback();
+          if (!active) return;
+          setAuthError(error instanceof Error ? error.message : 'Google sign-in could not be completed.');
+          setAuthState('signedOut');
+        } finally {
+          if (active) setGoogleBusy(false);
+        }
+      })();
+      return () => { active = false; };
+    }
+
     fetch('/api/customer/auth/me')
       .then(async (response) => {
         if (response.status === 401) {
@@ -199,6 +329,38 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
     }
   };
 
+  const startGoogleSignIn = async () => {
+    setGoogleBusy(true);
+    setAuthError('');
+    try {
+      const config = await loadCustomerGoogleAuthConfig();
+      clearCustomerGoogleOAuthStorage();
+      const callbackUrl = new URL('/account', window.location.origin);
+      callbackUrl.searchParams.set('oauth', 'google');
+      callbackUrl.searchParams.set('returnTo', authReturnTo);
+      if (new URLSearchParams(window.location.search).get('reason') === 'checkout') {
+        callbackUrl.searchParams.set('reason', 'checkout');
+      }
+      const supabase = await createCustomerGoogleAuthClient(config);
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: callbackUrl.toString(),
+          skipBrowserRedirect: true,
+          queryParams: { prompt: 'select_account' },
+        },
+      });
+      if (error || !data.url) {
+        throw new Error('Google sign-in could not be started. Please try again or continue with email.');
+      }
+      window.location.assign(data.url);
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Google sign-in could not be started.');
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
   const verifyCode = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setBusy(true);
@@ -216,7 +378,7 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
       setUser(data.user);
       setAuthState('signedIn');
       notifyCustomerAuthChange(true);
-      onNavigate(checkoutReturn || (currentPath === '/account' ? '/my-orders' : currentPath));
+      onNavigate(authReturnTo);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Could not verify the email code.');
     } finally {
@@ -293,41 +455,57 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
       <section className="public-container min-h-[65vh] py-8 sm:py-12">
         <div className="mx-auto max-w-xl rounded-2xl border border-[#B58A42]/40 bg-white/55 p-5 shadow-sm sm:p-8">
           <div className="mb-6 text-center">
-            <h1 className="font-serif text-3xl font-bold text-[#682D42]">{codeRequested ? 'Enter email code' : 'Sign in with email'}</h1>
+            <h1 className="font-serif text-3xl font-bold text-[#682D42]">{codeRequested ? 'Enter email code' : 'Sign in to Krishna Tracer'}</h1>
             {signingInForCheckout && (
               <p role="status" className="mt-3 rounded-lg border border-[#B58A42]/40 bg-[#F6DCE3]/40 p-3 text-sm font-semibold text-[#682D42]">
                 Sign in to place your order
               </p>
             )}
             <p className="mt-2 text-sm text-[#352D2F]/70">
-              {codeRequested ? `Enter the 8-digit code sent to ${email}.` : 'Use a one-time email code to securely access your orders.'}
+              {codeRequested ? `Enter the 8-digit code sent to ${email}.` : 'Access your orders, tracking, and invoices.'}
             </p>
           </div>
           {!codeRequested ? (
-            <form onSubmit={(event) => void requestCode(event)} className="space-y-5">
-              <label className="block text-sm font-semibold text-[#352D2F]">
-                Email
-                <span className="relative mt-2 block">
-                  <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#682D42]" />
-                  <input
-                    type="email"
-                    required
-                    maxLength={320}
-                    autoComplete="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    className="min-h-12 w-full rounded-lg border border-[#B58A42]/45 bg-white pl-10 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#682D42]/30"
-                    placeholder="you@example.com"
-                  />
-                </span>
-              </label>
-              <button type="submit" disabled={busy} className="min-h-12 w-full rounded-lg bg-[#682D42] px-4 font-semibold text-[#FFF8EE] disabled:opacity-60">
-                {busy ? 'Sending…' : 'Send code'}
+            <>
+              <button
+                type="button"
+                disabled={busy || googleBusy}
+                onClick={() => void startGoogleSignIn()}
+                className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-lg border border-[#B58A42]/70 bg-white px-4 text-sm font-semibold text-[#352D2F] shadow-sm transition hover:bg-[#FFF8EE] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#682D42] disabled:cursor-wait disabled:opacity-60"
+              >
+                <GoogleMark />
+                {googleBusy ? 'Connecting to Google…' : 'Continue with Google'}
               </button>
-              <p className="text-center text-xs text-[#352D2F]/65">
-                Use an 8-digit one-time code sent to your email to verify your account.
-              </p>
-            </form>
+              <div className="my-5 flex items-center gap-3 text-xs text-[#352D2F]/60">
+                <span aria-hidden="true" className="h-px flex-1 bg-[#B58A42]/35" />
+                <span>or continue with email</span>
+                <span aria-hidden="true" className="h-px flex-1 bg-[#B58A42]/35" />
+              </div>
+              <form onSubmit={(event) => void requestCode(event)} className="space-y-5">
+                <label className="block text-sm font-semibold text-[#352D2F]">
+                  Email
+                  <span className="relative mt-2 block">
+                    <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#682D42]" />
+                    <input
+                      type="email"
+                      required
+                      maxLength={320}
+                      autoComplete="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      className="min-h-12 w-full rounded-lg border border-[#B58A42]/45 bg-white pl-10 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#682D42]/30"
+                      placeholder="you@example.com"
+                    />
+                  </span>
+                </label>
+                <button type="submit" disabled={busy || googleBusy} className="min-h-12 w-full rounded-lg bg-[#682D42] px-4 font-semibold text-[#FFF8EE] disabled:opacity-60">
+                  {busy ? 'Sending…' : 'Send code'}
+                </button>
+                <p className="text-center text-xs text-[#352D2F]/65">
+                  Use an 8-digit one-time code sent to your email to verify your account.
+                </p>
+              </form>
+            </>
           ) : (
             <form onSubmit={(event) => void verifyCode(event)} className="space-y-5">
               <label className="block text-sm font-semibold text-[#352D2F]">
@@ -349,12 +527,12 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
                   aria-label="8-digit email code"
                 />
               </label>
-              <button type="submit" disabled={busy || !isValidCustomerOtp(code)} className="min-h-12 w-full rounded-lg bg-[#682D42] px-4 font-semibold text-[#FFF8EE] disabled:opacity-60">
+              <button type="submit" disabled={busy || googleBusy || !isValidCustomerOtp(code)} className="min-h-12 w-full rounded-lg bg-[#682D42] px-4 font-semibold text-[#FFF8EE] disabled:opacity-60">
                 {busy ? 'Verifying…' : 'Verify & sign in'}
               </button>
               <div className="flex items-center justify-between text-xs">
-                <button type="button" disabled={busy} onClick={() => void requestCode()} className="font-semibold text-[#682D42] underline underline-offset-4">Resend code</button>
-                <button type="button" disabled={busy} onClick={() => { setCodeRequested(false); setCode(''); }} className="font-semibold text-[#682D42] underline underline-offset-4">Change email</button>
+                <button type="button" disabled={busy || googleBusy} onClick={() => void requestCode()} className="font-semibold text-[#682D42] underline underline-offset-4">Resend code</button>
+                <button type="button" disabled={busy || googleBusy} onClick={() => { setCodeRequested(false); setCode(''); }} className="font-semibold text-[#682D42] underline underline-offset-4">Change email</button>
               </div>
             </form>
           )}
