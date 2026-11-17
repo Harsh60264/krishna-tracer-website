@@ -42,10 +42,25 @@ export function ProductDetailPage({
   const step = product.quantityStep || 1;
   const minimum = product.minimumQuantity || 1;
   const images = useMemo(
-    () => [selectedVariant?.image || product.image, ...(product.additionalImages || [])].filter(Boolean),
-    [product.image, product.additionalImages, selectedVariant?.image]
+    () => [
+      {
+        url: selectedVariant?.image || product.image,
+        alt: selectedVariant?.imageAlt || product.imageAlt || product.name,
+        objectPosition: selectedVariant?.imageObjectPosition || product.imageObjectPosition || '50% 50%',
+      },
+      ...(product.additionalImages || []).map((url, index) => ({
+        url,
+        alt: product.additionalImageMedia?.[index]?.alt || product.name,
+        objectPosition: product.additionalImageMedia?.[index]?.objectPosition || '50% 50%',
+      })),
+    ].filter((image) => Boolean(image.url)),
+    [product.image, product.imageAlt, product.imageObjectPosition, product.name, product.additionalImages, product.additionalImageMedia, selectedVariant]
   );
-  const selectedImage = images[Math.min(activeImage, images.length - 1)] || product.image;
+  const selectedImage = images[Math.min(activeImage, images.length - 1)] || {
+    url: product.image,
+    alt: product.imageAlt || product.name,
+    objectPosition: product.imageObjectPosition || '50% 50%',
+  };
   const itemTotal = Math.round((unitPrice * quantity + Number.EPSILON) * 100) / 100;
   const onlineConfigured = product.onlinePurchaseEnabled === true && product.onlinePurchaseConfigured === true;
   const onlineAvailable = onlineConfigured && stock >= minimum;
@@ -75,7 +90,7 @@ export function ProductDetailPage({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-8 items-start">
           <section aria-label={`${product.name} images`}>
             <div className="relative aspect-square overflow-hidden rounded-xl border border-[#B58A42]/35 bg-[#F6DCE3]/30">
-              <SafeImage src={selectedImage} alt={product.name} className="w-full h-full object-cover" />
+              <SafeImage src={selectedImage.url} alt={selectedImage.alt} className="w-full h-full object-cover" style={{ objectPosition: selectedImage.objectPosition }} />
               {images.length > 1 && (
                 <>
                   <button
@@ -101,14 +116,14 @@ export function ProductDetailPage({
               <div className="mt-3 flex gap-2 overflow-x-auto">
                 {images.map((image, index) => (
                   <button
-                    key={`${image}-${index}`}
+                    key={`${image.url}-${index}`}
                     type="button"
                     onClick={() => setActiveImage(index)}
                     aria-label={`View product image ${index + 1}`}
                     aria-pressed={activeImage === index}
                     className={`w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-lg overflow-hidden border-2 ${activeImage === index ? 'border-[#682D42]' : 'border-[#B58A42]/40'}`}
                   >
-                    <SafeImage src={image} alt="" className="w-full h-full object-cover" />
+                    <SafeImage src={image.url} alt={image.alt} className="w-full h-full object-cover" style={{ objectPosition: image.objectPosition }} />
                   </button>
                 ))}
               </div>

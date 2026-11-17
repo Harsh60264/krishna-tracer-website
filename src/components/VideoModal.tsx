@@ -13,6 +13,15 @@ export function VideoModal({ video, onClose, triggerElementRef }: VideoModalProp
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [videoLoading, setVideoLoading] = useState(true);
   const [videoError, setVideoError] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updatePreference = () => setPrefersReducedMotion(preference.matches);
+    updatePreference();
+    preference.addEventListener('change', updatePreference);
+    return () => preference.removeEventListener('change', updatePreference);
+  }, []);
 
   useEffect(() => {
     setVideoLoading(true);
@@ -40,6 +49,7 @@ export function VideoModal({ video, onClose, triggerElementRef }: VideoModalProp
   }, [onClose, triggerElementRef]);
 
   if (!video) return null;
+  const shouldAutoplay = video.autoPlay !== false && !prefersReducedMotion;
 
   const handleClose = () => {
     if (videoRef.current) {
@@ -89,7 +99,9 @@ export function VideoModal({ video, onClose, triggerElementRef }: VideoModalProp
             src={video.videoUrl}
             poster={video.posterImage || '/assets/images/image-unavailable.svg'}
             controls
-            autoPlay
+            autoPlay={shouldAutoplay}
+            muted={shouldAutoplay || video.muted !== false}
+            loop={video.loop === true}
             playsInline
             preload="metadata"
             className="w-full h-full object-contain"

@@ -1,5 +1,6 @@
 import { SafeImage } from './SafeImage';
 import React from 'react';
+import { useSiteMedia } from './SiteMediaProvider';
 
 /**
  * Antique Gold Floral & Botanical Ornaments
@@ -11,6 +12,19 @@ export function BotanicalSprig({
 }: {
   className?: string;
 }) {
+  const media = useSiteMedia('botanicalSprig');
+  if (media.url) {
+    return (
+      <SafeImage
+        src={media.url}
+        alt=""
+        aria-hidden="true"
+        className={`pointer-events-none object-contain ${className}`}
+        style={{ backgroundColor: 'transparent', objectPosition: media.objectPosition }}
+      />
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 80 120"
@@ -92,6 +106,19 @@ export function FloralCorner({ className = 'w-16 h-16 text-[#B58A42]' }: { class
 }
 
 export function FloralDivider({ className = '' }: { className?: string }) {
+  const media = useSiteMedia('floralDivider');
+  if (media.url) {
+    return (
+      <SafeImage
+        src={media.url}
+        alt=""
+        aria-hidden="true"
+        className={`my-2 h-8 w-40 object-contain ${className}`}
+        style={{ backgroundColor: 'transparent', objectPosition: media.objectPosition }}
+      />
+    );
+  }
+
   return (
     <div className={`flex items-center justify-center gap-3 my-2 text-[#B58A42] ${className}`} aria-hidden="true">
       <span className="h-[1px] w-10 sm:w-14 bg-gradient-to-r from-transparent to-[#B58A42]/60" />
@@ -111,6 +138,19 @@ export function FloralDivider({ className = '' }: { className?: string }) {
 }
 
 export function FooterCornerMandala({ className = 'w-16 h-16 text-[#B58A42]' }: { className?: string }) {
+  const media = useSiteMedia('footerMandala');
+  if (media.url) {
+    return (
+      <SafeImage
+        src={media.url}
+        alt=""
+        aria-hidden="true"
+        className={`pointer-events-none object-contain opacity-40 ${className}`}
+        style={{ backgroundColor: 'transparent', objectPosition: media.objectPosition }}
+      />
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 100 100"
@@ -155,21 +195,27 @@ export function FooterCornerMandala({ className = 'w-16 h-16 text-[#B58A42]' }: 
 export function BrandLogo({
   size = 48,
   className = '',
+  settingsReady = true,
 }: {
   size?: number;
   className?: string;
+  settingsReady?: boolean;
 }) {
+  const media = useSiteMedia('brandLogo');
   return (
     <div
       className={`relative inline-flex items-center justify-center shrink-0 rounded-full overflow-hidden border border-[#B58A42]/40 bg-[#FFF8EE] shadow-sm ${className}`}
       style={{ width: `${size}px`, height: `${size}px` }}
     >
-      <SafeImage
-        src="/assets/images/logo_emblem.png"
-        alt="Krishna Tracer Est 1955 Logo"
-        className="w-full h-full object-cover"
-        loading="eager"
-      />
+      {settingsReady && (
+        <SafeImage
+          src={media.url}
+          alt={media.alt || 'Krishna Tracer, established 1955'}
+          className="w-full h-full object-cover"
+          style={{ backgroundColor: 'transparent', objectPosition: media.objectPosition }}
+          loading="eager"
+        />
+      )}
     </div>
   );
 }
@@ -179,6 +225,19 @@ export function PhotoEnquiryGraphic({
 }: {
   className?: string;
 }) {
+  const media = useSiteMedia('photoEnquiryGraphic');
+  if (media.url) {
+    return (
+      <SafeImage
+        src={media.url}
+        alt=""
+        aria-hidden="true"
+        className={`object-contain ${className}`}
+        style={{ objectPosition: media.objectPosition, backgroundColor: 'transparent' }}
+      />
+    );
+  }
+
   return (
     <div className={`relative inline-flex items-center justify-center ${className}`} aria-hidden="true">
       {/* Tilted Photo frame */}

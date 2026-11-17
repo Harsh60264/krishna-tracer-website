@@ -415,7 +415,7 @@ export function CheckoutPage({ products, cart, directItems, settings, onNavigate
             <div className="mt-4 space-y-3">
               {lines.map(({ entry, product, variant, price }) => (
                 <div key={`${entry.productId}:${entry.variantId || ''}`} className="flex gap-3 border-b border-[#B58A42]/20 pb-3">
-                  <SafeImage src={variant?.image || product.image} alt="" className="h-14 w-14 shrink-0 rounded object-cover" />
+                  <SafeImage src={variant?.image || product.image} alt={variant?.imageAlt || product.imageAlt || product.name} style={{ objectPosition: variant?.imageObjectPosition || product.imageObjectPosition || '50% 50%' }} className="h-14 w-14 shrink-0 rounded object-cover" />
                   <div className="min-w-0 flex-1 text-xs">
                     <p className="font-semibold text-[#682D42]">{product.name}</p>
                     {variant && <p className="text-[#352D2F]/70">{variant.label}</p>}

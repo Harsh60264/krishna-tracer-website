@@ -31,10 +31,14 @@ import {
   Image as ImageIcon,
   MapPin,
   Sparkles,
+  Library,
 } from 'lucide-react';
 import { BrandLogo } from '../components/Ornaments';
 import { AdminOrders } from '../components/AdminOrders';
-import type { Category, Product, ProductVariant, WebsiteSettings, ProductVideoItem } from '../types';
+import { MediaAssetPicker } from '../components/MediaAssetPicker';
+import { MediaManager } from '../components/MediaManager';
+import { uploadMediaFile } from '../utils/mediaUpload';
+import type { Category, ManagedMediaReference, MediaAsset, Product, ProductVariant, SiteMediaSlot, WebsiteSettings, ProductVideoItem } from '../types';
 import { formatPrice, getPriceDisplay } from '../utils/pricing';
 
 interface AdminPageProps {
@@ -51,7 +55,8 @@ interface AdminPageProps {
   onDeleteCategory: (categoryId: string) => Promise<{ success: boolean; error?: string }>;
   onReorderCategories: (orderedIds: string[]) => Promise<boolean>;
   onSaveSettings: (settingsData: Partial<WebsiteSettings>) => Promise<boolean>;
-  initialTab?: 'products' | 'categories' | 'orders' | 'settings';
+  onSaveMediaSlot: (slot: SiteMediaSlot, media: ManagedMediaReference) => Promise<{ success: boolean; error?: string }>;
+  initialTab?: 'products' | 'categories' | 'orders' | 'settings' | 'media';
 }
 
 export function AdminPage({
@@ -68,10 +73,11 @@ export function AdminPage({
   onDeleteCategory,
   onReorderCategories,
   onSaveSettings,
+  onSaveMediaSlot,
   initialTab = 'products',
 }: AdminPageProps) {
   // Navigation tab
-  const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'orders' | 'settings'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'orders' | 'settings' | 'media'>(initialTab);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Login form state
@@ -123,32 +129,34 @@ export function AdminPage({
   const videoPosterInputRef = useRef<HTMLInputElement>(null);
   const videoFileInputRef = useRef<HTMLInputElement>(null);
   const [activeVideoEditIndex, setActiveVideoEditIndex] = useState<number | null>(null);
+  const [uploadingVideoIndex, setUploadingVideoIndex] = useState<number | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [mediaPickerTarget, setMediaPickerTarget] = useState<'product' | 'category' | 'gallery' | 'variant' | 'video-poster' | 'video-file' | null>(null);
+  const [mediaPickerIndex, setMediaPickerIndex] = useState<number | null>(null);
+
+  const openMediaPicker = (target: NonNullable<typeof mediaPickerTarget>, index: number | null = null) => {
+    setMediaPickerIndex(index);
+    setMediaPickerTarget(target);
+  };
 
   // Generic Image Upload Handler
-  const handleFileUpload = async (file: File, onSuccess: (url: string) => void) => {
+  const handleFileUpload = async (
+    file: File,
+    onSuccess: (url: string) => void,
+    input?: HTMLInputElement,
+  ) => {
     try {
       setUploadingImage(true);
-      const formData = new FormData();
-      formData.append('image', file);
-
-      const response = await fetch('/api/admin/upload', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        throw new Error('Image upload failed');
-      }
-
-      const data = await response.json();
-      if (data.url) {
-        onSuccess(data.url);
-      }
-    } catch (err: any) {
-      alert(`Upload error: ${err.message}`);
+      setUploadProgress(0);
+      const uploaded = await uploadMediaFile(file, setUploadProgress);
+      onSuccess(uploaded.url);
+    } catch (err) {
+      alert(`Upload error: ${err instanceof Error ? err.message : 'Please retry.'}`);
     } finally {
       setUploadingImage(false);
+      setUploadProgress(null);
+      if (input) input.value = '';
     }
   };
 
@@ -158,20 +166,25 @@ export function AdminPage({
     try {
       const uploaded: string[] = [];
       for (const file of Array.from(files)) {
-        const formData = new FormData();
-        formData.append('image', file);
-        const response = await fetch('/api/admin/upload', { method: 'POST', body: formData });
-        const data = await response.json();
-        if (!response.ok || !data.url) throw new Error(data.error || 'An image upload failed.');
-        uploaded.push(data.url as string);
+        setUploadProgress(0);
+        const result = await uploadMediaFile(file, setUploadProgress);
+        uploaded.push(result.url);
       }
       setEditingProduct((previous) => previous
-        ? { ...previous, additionalImages: [...(previous.additionalImages || []), ...uploaded] }
+        ? {
+            ...previous,
+            additionalImages: [...(previous.additionalImages || []), ...uploaded],
+            additionalImageMedia: [
+              ...(previous.additionalImageMedia || []),
+              ...uploaded.map(() => ({ alt: '', objectPosition: '50% 50%' })),
+            ],
+          }
         : previous);
     } catch (error) {
       alert(`Gallery upload error: ${error instanceof Error ? error.message : 'Upload failed'}`);
     } finally {
       setUploadingImage(false);
+      setUploadProgress(null);
     }
   };
 
@@ -181,6 +194,30 @@ export function AdminPage({
       const variants = [...(previous.variants || [])];
       variants[index] = { ...variants[index], ...updates };
       return { ...previous, variants };
+    });
+  };
+
+  const moveGalleryImage = (index: number, direction: -1 | 1) => {
+    setEditingProduct((previous) => {
+      if (!previous) return previous;
+      const images = [...(previous.additionalImages || [])];
+      const nextIndex = index + direction;
+      if (nextIndex < 0 || nextIndex >= images.length) return previous;
+      [images[index], images[nextIndex]] = [images[nextIndex], images[index]];
+      const metadata = [...(previous.additionalImageMedia || [])];
+      while (metadata.length < images.length) metadata.push({ alt: '', objectPosition: '50% 50%' });
+      [metadata[index], metadata[nextIndex]] = [metadata[nextIndex], metadata[index]];
+      return { ...previous, additionalImages: images, additionalImageMedia: metadata };
+    });
+  };
+
+  const updateGalleryPresentation = (index: number, updates: Partial<{ alt: string; objectPosition: string }>) => {
+    setEditingProduct((previous) => {
+      if (!previous) return previous;
+      const metadata = [...(previous.additionalImageMedia || [])];
+      while (metadata.length < (previous.additionalImages || []).length) metadata.push({ alt: '', objectPosition: '50% 50%' });
+      metadata[index] = { ...metadata[index], ...updates };
+      return { ...previous, additionalImageMedia: metadata };
     });
   };
 
@@ -206,6 +243,27 @@ export function AdminPage({
     }
   };
 
+  const handleMediaAssetSelected = (asset: MediaAsset) => {
+    if (mediaPickerTarget === 'product') {
+      setEditingProduct((previous) => previous ? { ...previous, image: asset.url } : previous);
+    } else if (mediaPickerTarget === 'category') {
+      setEditingCategory((previous) => previous ? { ...previous, image: asset.url } : previous);
+    } else if (mediaPickerTarget === 'gallery') {
+      setEditingProduct((previous) => previous ? {
+        ...previous,
+        additionalImages: [...(previous.additionalImages || []), asset.url],
+        additionalImageMedia: [...(previous.additionalImageMedia || []), { alt: '', objectPosition: '50% 50%' }],
+      } : previous);
+    } else if (mediaPickerTarget === 'variant' && mediaPickerIndex !== null) {
+      updateVariant(mediaPickerIndex, { image: asset.url });
+    } else if (mediaPickerTarget === 'video-poster' && activeVideoEditIndex !== null && asset.contentType.startsWith('image/')) {
+      handleUpdateVideoItem(activeVideoEditIndex, { posterImage: asset.url });
+    } else if (mediaPickerTarget === 'video-file' && activeVideoEditIndex !== null && asset.contentType.startsWith('video/')) {
+      handleUpdateVideoItem(activeVideoEditIndex, { videoUrl: asset.url });
+    }
+    setMediaPickerTarget(null);
+  };
+
   const handleAddVideoItem = () => {
     const currentVideos = [...(localSettings.productVideos || [])];
     if (currentVideos.length >= 4) return;
@@ -217,6 +275,9 @@ export function AdminPage({
       videoUrl: '/assets/videos/lace_detailing.mp4',
       displayOrder: newIdx,
       isVisible: true,
+      autoPlay: true,
+      muted: true,
+      loop: false,
     });
     setLocalSettings((prev) => ({ ...prev, productVideos: currentVideos }));
   };
@@ -224,6 +285,17 @@ export function AdminPage({
   const handleDeleteVideoItem = (index: number) => {
     const currentVideos = (localSettings.productVideos || []).filter((_, i) => i !== index);
     setLocalSettings((prev) => ({ ...prev, productVideos: currentVideos }));
+  };
+
+  const moveVideoItem = (index: number, direction: -1 | 1) => {
+    const videos = [...(localSettings.productVideos || [])];
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= videos.length) return;
+    [videos[index], videos[nextIndex]] = [videos[nextIndex], videos[index]];
+    setLocalSettings((previous) => ({
+      ...previous,
+      productVideos: videos.map((video, videoIndex) => ({ ...video, displayOrder: videoIndex + 1 })),
+    }));
   };
 
   // Login handler
@@ -456,6 +528,22 @@ export function AdminPage({
             </button>
 
             <button
+              onClick={() => {
+                setActiveTab('media');
+                setEditingProduct(null);
+                setEditingCategory(null);
+              }}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                activeTab === 'media'
+                  ? 'bg-[#F6DCE3] text-[#682D42] font-semibold shadow-2xs'
+                  : 'text-[#352D2F]/80 hover:bg-[#F6DCE3]/40 hover:text-[#682D42]'
+              }`}
+            >
+              <Library className="w-4 h-4 text-[#B58A42]" />
+              <span>Website Media</span>
+            </button>
+
+            <button
               onClick={() => setActiveTab('settings')}
               className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
                 activeTab === 'settings'
@@ -547,6 +635,19 @@ export function AdminPage({
           >
             <ClipboardList className="w-4 h-4 text-[#B58A42]" />
             <span>Orders</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('media');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm ${
+              activeTab === 'media' ? 'bg-[#F6DCE3] font-bold text-[#682D42]' : 'text-[#352D2F]'
+            }`}
+          >
+            <Library className="w-4 h-4 text-[#B58A42]" />
+            <span>Website Media</span>
           </button>
 
           <button
@@ -916,22 +1017,23 @@ export function AdminPage({
                       <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-white border border-[#B58A42]/40 relative shadow-2xs">
                         <SafeImage
                           src={editingProduct.image || '/assets/images/prod_thali.jpg'}
-                          alt="Product"
+                          alt={editingProduct.imageAlt || editingProduct.name || 'Product'}
                           className="w-full h-full object-cover"
+                          style={{ objectPosition: editingProduct.imageObjectPosition || '50% 50%' }}
                         />
                       </div>
 
                       <input
                         type="file"
                         ref={productImageInputRef}
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
                         className="hidden"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) {
                             handleFileUpload(file, (url) => {
                               setEditingProduct((prev) => (prev ? { ...prev, image: url } : null));
-                            });
+                            }, e.currentTarget);
                           }
                         }}
                       />
@@ -943,12 +1045,34 @@ export function AdminPage({
                         className="mt-2.5 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg border border-[#B58A42]/50 bg-white text-xs font-semibold text-[#682D42] hover:bg-[#FFF8EE] transition-colors"
                       >
                         <Upload className="w-3.5 h-3.5 text-[#B58A42]" />
-                        <span>{uploadingImage ? 'Uploading...' : 'Change photo'}</span>
+                        <span>{uploadingImage ? `Uploading ${uploadProgress ?? 0}%` : 'Change photo'}</span>
                       </button>
+                      <button type="button" onClick={() => openMediaPicker('product')} className="mt-1 rounded-lg border border-[#B58A42]/50 px-3 py-1.5 text-xs font-semibold text-[#682D42] hover:bg-[#F6DCE3]/40">
+                        Choose from media library
+                      </button>
+                      <label className="mt-2 block w-full text-left text-[11px] font-semibold text-[#682D42]">
+                        Image alt text
+                        <input value={editingProduct.imageAlt || ''} maxLength={300} onChange={(event) => setEditingProduct((previous) => previous ? { ...previous, imageAlt: event.target.value } : previous)} className="mt-1 w-full rounded border border-[#B58A42]/40 bg-white px-2 py-1.5 text-xs font-normal" placeholder={editingProduct.name || 'Describe the product image'} />
+                      </label>
+                      <div className="mt-1 grid w-full grid-cols-2 gap-2 text-[10px] text-[#682D42]">
+                        {[['Horizontal', 0], ['Vertical', 1]].map(([label, axis]) => {
+                          const coordinates = (editingProduct.imageObjectPosition || '50% 50%').split(/\s+/);
+                          return (
+                            <label key={label} className="min-w-0">
+                              {label}
+                              <input type="range" min="0" max="100" step="1" value={Number.parseFloat(coordinates[Number(axis)] || '50')} onChange={(event) => {
+                                const next = [coordinates[0] || '50%', coordinates[1] || '50%'];
+                                next[Number(axis)] = `${event.target.value}%`;
+                                setEditingProduct((previous) => previous ? { ...previous, imageObjectPosition: next.join(' ') } : previous);
+                              }} className="block w-full accent-[#682D42]" />
+                            </label>
+                          );
+                        })}
+                      </div>
                       <input
                         type="file"
                         ref={productGalleryInputRef}
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
                         multiple
                         className="hidden"
                         onChange={(e) => {
@@ -965,20 +1089,37 @@ export function AdminPage({
                         <ImageIcon className="w-3.5 h-3.5 text-[#B58A42]" />
                         <span>Add gallery images</span>
                       </button>
+                      <button type="button" onClick={() => openMediaPicker('gallery')} className="mt-1 rounded-lg border border-[#B58A42]/50 px-3 py-1.5 text-xs font-semibold text-[#682D42] hover:bg-[#F6DCE3]/40">
+                        Add from media library
+                      </button>
                       {(editingProduct.additionalImages || []).length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-2">
+                        <div className="mt-3 w-full space-y-3">
                           {(editingProduct.additionalImages || []).map((image, index) => (
-                            <div key={`${image}-${index}`} className="relative">
-                              <SafeImage src={image} alt={`Additional product image ${index + 1}`} className="h-14 w-14 rounded-md border border-[#B58A42]/35 object-cover" />
-                              <button
-                                type="button"
-                                onClick={() => setEditingProduct((previous) => previous ? {
-                                  ...previous,
-                                  additionalImages: (previous.additionalImages || []).filter((_, itemIndex) => itemIndex !== index),
-                                } : previous)}
-                                aria-label={`Remove additional image ${index + 1}`}
-                                className="absolute -right-1 -top-1 rounded-full bg-[#682D42] px-1 text-xs text-white"
-                              >×</button>
+                            <div key={`${image}-${index}`} className="rounded-lg border border-[#B58A42]/25 bg-[#FFF8EE] p-2">
+                              <div className="flex items-start gap-2">
+                                <SafeImage src={image} alt={editingProduct.additionalImageMedia?.[index]?.alt || `${editingProduct.name || 'Product'} image ${index + 2}`} className="h-16 w-16 shrink-0 rounded-md border border-[#B58A42]/35 object-cover" style={{ objectPosition: editingProduct.additionalImageMedia?.[index]?.objectPosition || '50% 50%' }} />
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  <input aria-label={`Alt text for gallery image ${index + 1}`} value={editingProduct.additionalImageMedia?.[index]?.alt || ''} maxLength={300} onChange={(event) => updateGalleryPresentation(index, { alt: event.target.value })} placeholder={`Image ${index + 1} alt text`} className="w-full rounded border border-[#B58A42]/30 px-2 py-1 text-[11px]" />
+                                  {(['Horizontal', 'Vertical'] as const).map((axisLabel, axisIndex) => (
+                                    <label key={axisLabel} className="block text-[10px] text-[#682D42]">{axisLabel} focal point
+                                      <input type="range" min="0" max="100" value={Number.parseFloat((editingProduct.additionalImageMedia?.[index]?.objectPosition || '50% 50%').split(/\s+/)[axisIndex])} onChange={(event) => {
+                                        const position = (editingProduct.additionalImageMedia?.[index]?.objectPosition || '50% 50%').split(/\s+/);
+                                        position[axisIndex] = `${event.target.value}%`;
+                                        updateGalleryPresentation(index, { objectPosition: position.join(' ') });
+                                      }} className="block w-full accent-[#682D42]" />
+                                    </label>
+                                  ))}
+                                  <div className="flex flex-wrap gap-1">
+                                    <button type="button" onClick={() => moveGalleryImage(index, -1)} disabled={index === 0} aria-label={`Move gallery image ${index + 1} earlier`} className="rounded border border-[#B58A42]/35 px-2 py-1 text-[10px] disabled:opacity-40">Earlier</button>
+                                    <button type="button" onClick={() => moveGalleryImage(index, 1)} disabled={index === (editingProduct.additionalImages || []).length - 1} aria-label={`Move gallery image ${index + 1} later`} className="rounded border border-[#B58A42]/35 px-2 py-1 text-[10px] disabled:opacity-40">Later</button>
+                                    <button type="button" onClick={() => setEditingProduct((previous) => previous ? {
+                                      ...previous,
+                                      additionalImages: (previous.additionalImages || []).filter((_, itemIndex) => itemIndex !== index),
+                                      additionalImageMedia: (previous.additionalImageMedia || []).filter((_, itemIndex) => itemIndex !== index),
+                                    } : previous)} aria-label={`Remove additional image ${index + 1}`} className="rounded px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-50">Remove</button>
+                                  </div>
+                                </div>
+                              </div>
                             </div>
                           ))}
                         </div>
@@ -1170,9 +1311,22 @@ export function AdminPage({
                                       className="self-end min-h-9 px-2 text-xs text-rose-700"
                                       aria-label={`Remove option ${index + 1}`}
                                     >Remove</button>
-                                    <label className="text-[11px] font-semibold text-[#682D42] sm:col-span-3">Option image URL (optional)
-                                      <input value={variant.image || ''} onChange={(e) => updateVariant(index, { image: e.target.value })} placeholder="/uploads/..." className="mt-1 w-full rounded border border-[#B58A42]/40 px-2 py-2 text-xs" />
-                                    </label>
+                                    <div className="text-[11px] font-semibold text-[#682D42] sm:col-span-3">
+                                      <label>Option image URL (optional)
+                                        <input value={variant.image || ''} onChange={(e) => updateVariant(index, { image: e.target.value })} placeholder="/uploads/..." className="mt-1 w-full rounded border border-[#B58A42]/40 px-2 py-2 text-xs font-normal" />
+                                      </label>
+                                      <button type="button" onClick={() => openMediaPicker('variant', index)} className="mt-1 rounded border border-[#B58A42]/40 px-2 py-1 text-[10px]">Choose saved image</button>
+                                      <input value={variant.imageAlt || ''} maxLength={300} onChange={(event) => updateVariant(index, { imageAlt: event.target.value })} placeholder={`Alt text for ${variant.label || 'option'}`} className="mt-1 w-full rounded border border-[#B58A42]/40 px-2 py-2 text-xs font-normal" aria-label={`Option image alt text ${index + 1}`} />
+                                      {(['Horizontal', 'Vertical'] as const).map((axisLabel, axisIndex) => (
+                                        <label key={axisLabel} className="mt-1 block text-[10px] font-normal">{axisLabel} crop
+                                          <input type="range" min="0" max="100" value={Number.parseFloat((variant.imageObjectPosition || '50% 50%').split(/\s+/)[axisIndex])} onChange={(event) => {
+                                            const position = (variant.imageObjectPosition || '50% 50%').split(/\s+/);
+                                            position[axisIndex] = `${event.target.value}%`;
+                                            updateVariant(index, { imageObjectPosition: position.join(' ') });
+                                          }} className="block w-full accent-[#682D42]" />
+                                        </label>
+                                      ))}
+                                    </div>
                                     <p className="sm:col-span-2 lg:col-span-4 text-[11px] text-[#352D2F]/75">
                                       Preview: {variantPricePreview
                                         ? `${formatPrice(variantPricePreview.sellingPrice)}${variantPricePreview.discountPercent ? ` · ${variantPricePreview.discountPercent}% OFF` : ''}`
@@ -1500,22 +1654,23 @@ export function AdminPage({
                       <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-white border border-[#B58A42]/40 relative shadow-2xs">
                         <SafeImage
                           src={editingCategory.image || '/assets/images/cat_wedding.jpg'}
-                          alt="Category"
+                          alt={editingCategory.imageAlt || editingCategory.name || 'Category'}
                           className="w-full h-full object-cover"
+                          style={{ objectPosition: editingCategory.imageObjectPosition || '50% 50%' }}
                         />
                       </div>
 
                       <input
                         type="file"
                         ref={categoryImageInputRef}
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
                         className="hidden"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) {
                             handleFileUpload(file, (url) => {
                               setEditingCategory((prev) => (prev ? { ...prev, image: url } : null));
-                            });
+                            }, e.currentTarget);
                           }
                         }}
                       />
@@ -1527,7 +1682,10 @@ export function AdminPage({
                         className="mt-2.5 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg border border-[#B58A42]/50 bg-white text-xs font-semibold text-[#682D42] hover:bg-[#FFF8EE] transition-colors"
                       >
                         <Upload className="w-3.5 h-3.5 text-[#B58A42]" />
-                        <span>{uploadingImage ? 'Uploading...' : 'Change image'}</span>
+                        <span>{uploadingImage ? `Uploading ${uploadProgress ?? 0}%` : 'Change image'}</span>
+                      </button>
+                      <button type="button" onClick={() => openMediaPicker('category')} className="mt-1 rounded-lg border border-[#B58A42]/50 px-3 py-1.5 text-xs font-semibold text-[#682D42] hover:bg-[#F6DCE3]/40">
+                        Choose from media library
                       </button>
                     </div>
 
@@ -1547,6 +1705,25 @@ export function AdminPage({
                           className="w-full px-3 py-2 rounded-lg border border-[#B58A42]/40 bg-white text-xs focus:ring-1 focus:ring-[#682D42] focus:outline-none"
                           placeholder="e.g. Wedding Essentials"
                         />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#682D42] mb-1">
+                          Image alt text
+                          <input value={editingCategory.imageAlt || ''} maxLength={300} onChange={(event) => setEditingCategory((previous) => previous ? { ...previous, imageAlt: event.target.value } : previous)} placeholder={editingCategory.name || 'Describe the category image'} className="mt-1 w-full rounded-lg border border-[#B58A42]/40 bg-white px-3 py-2 text-xs font-normal" />
+                        </label>
+                        <div className="mt-3 grid grid-cols-2 gap-3">
+                        {(['Horizontal', 'Vertical'] as const).map((axisLabel, axisIndex) => (
+                          <label key={axisLabel} className="block text-xs font-semibold text-[#682D42]">
+                            {axisLabel} focal point
+                            <input type="range" min="0" max="100" value={Number.parseFloat((editingCategory.imageObjectPosition || '50% 50%').split(/\s+/)[axisIndex])} onChange={(event) => {
+                              const position = (editingCategory.imageObjectPosition || '50% 50%').split(/\s+/);
+                              position[axisIndex] = `${event.target.value}%`;
+                              setEditingCategory((previous) => previous ? { ...previous, imageObjectPosition: position.join(' ') } : previous);
+                            }} className="mt-1 block w-full accent-[#682D42]" />
+                          </label>
+                        ))}
+                        </div>
                       </div>
 
                       <div>
@@ -1618,6 +1795,10 @@ export function AdminPage({
           />
         )}
 
+        {activeTab === 'media' && (
+          <MediaManager settings={settings} onSaveSlot={onSaveMediaSlot} />
+        )}
+
         {activeTab === 'settings' && (
           <div className="w-full min-w-0 p-4 sm:p-6 lg:p-8 space-y-6">
             {/* Header */}
@@ -1649,7 +1830,12 @@ export function AdminPage({
                   return;
                 }
                 setSettingsSaving(true);
-                const ok = await onSaveSettings(localSettings);
+                const changedSettings = Object.fromEntries(
+                  Object.entries(localSettings).filter(([key, value]) =>
+                    JSON.stringify(value) !== JSON.stringify(settings[key as keyof WebsiteSettings])
+                  )
+                ) as Partial<WebsiteSettings>;
+                const ok = await onSaveSettings(changedSettings);
                 setSettingsSaving(false);
                 if (ok) {
                   setSettingsFeedback('Website settings saved successfully!');
@@ -1662,70 +1848,72 @@ export function AdminPage({
               <input
                 type="file"
                 ref={heroImageInputRef}
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) {
                     handleFileUpload(file, (url) => {
                       setLocalSettings((prev) => ({ ...prev, heroImage: url }));
-                    });
+                    }, e.currentTarget);
                   }
                 }}
               />
               <input
                 type="file"
                 ref={storyImageInputRef}
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) {
                     handleFileUpload(file, (url) => {
                       setLocalSettings((prev) => ({ ...prev, storyImage: url }));
-                    });
+                    }, e.currentTarget);
                   }
                 }}
               />
               <input
                 type="file"
                 ref={shopPhotoInputRef}
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) {
                     handleFileUpload(file, (url) => {
                       setLocalSettings((prev) => ({ ...prev, visitShopPhoto: url }));
-                    });
+                    }, e.currentTarget);
                   }
                 }}
               />
               <input
                 type="file"
                 ref={videoPosterInputRef}
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file && activeVideoEditIndex !== null) {
                     handleFileUpload(file, (url) => {
                       handleUpdateVideoItem(activeVideoEditIndex, { posterImage: url });
-                    });
+                    }, e.currentTarget);
                   }
                 }}
               />
               <input
                 type="file"
                 ref={videoFileInputRef}
-                accept="video/mp4,video/webm,video/*"
+                accept="video/mp4,video/webm"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file && activeVideoEditIndex !== null) {
-                    handleFileUpload(file, (url) => {
-                      handleUpdateVideoItem(activeVideoEditIndex, { videoUrl: url });
-                    });
+                    const videoIndex = activeVideoEditIndex;
+                    setUploadingVideoIndex(videoIndex);
+                    void handleFileUpload(file, (url) => {
+                      handleUpdateVideoItem(videoIndex, { videoUrl: url });
+                    }, e.currentTarget).finally(() => setUploadingVideoIndex(null));
                   }
                 }}
               />
@@ -1779,7 +1967,7 @@ export function AdminPage({
                             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[#B58A42]/50 bg-white text-xs font-semibold text-[#682D42] hover:bg-[#FFF8EE] transition-colors"
                           >
                             <Upload className="w-3.5 h-3.5 text-[#B58A42]" />
-                            <span>{uploadingImage ? 'Uploading...' : 'Change hero image'}</span>
+                            <span>{uploadingImage ? `Uploading ${uploadProgress ?? 0}%` : 'Change hero image'}</span>
                           </button>
                         </div>
 
@@ -1852,7 +2040,7 @@ export function AdminPage({
                           </span>
                         </div>
                         <p className="text-[11px] text-[#352D2F]/70">
-                          Portrait video showcases with native modal player (up to 4 items)
+                          Portrait video showcases with native modal player (up to 4 items). Upload MP4 or WebM files up to 25 MiB; progress and upload errors are shown here.
                         </p>
                       </div>
                     </div>
@@ -1942,6 +2130,8 @@ export function AdminPage({
                               </span>
 
                               <div className="flex items-center gap-2.5 shrink-0">
+                                <button type="button" onClick={() => moveVideoItem(idx, -1)} disabled={idx === 0} title="Move video earlier" aria-label={`Move video ${idx + 1} earlier`} className="rounded p-1 text-[#682D42] hover:bg-[#F6DCE3] disabled:opacity-35"><ChevronUp className="h-4 w-4" /></button>
+                                <button type="button" onClick={() => moveVideoItem(idx, 1)} disabled={idx === (localSettings.productVideos || []).length - 1} title="Move video later" aria-label={`Move video ${idx + 1} later`} className="rounded p-1 text-[#682D42] hover:bg-[#F6DCE3] disabled:opacity-35"><ChevronDown className="h-4 w-4" /></button>
                                 <label className="flex items-center gap-1.5 text-[11px] text-[#352D2F]/80 cursor-pointer">
                                   <input
                                     type="checkbox"
@@ -1974,8 +2164,9 @@ export function AdminPage({
                                 <div className="w-20 aspect-[3/4] rounded-lg overflow-hidden bg-stone-100 border border-[#B58A42]/40 shrink-0 relative group">
                                   <SafeImage
                                     src={vid.posterImage}
-                                    alt={vid.title}
+                                    alt={vid.posterAlt || vid.title}
                                     className="w-full h-full object-cover"
+                                    style={{ objectPosition: vid.posterObjectPosition || '50% 50%' }}
                                   />
                                   <button
                                     type="button"
@@ -2003,6 +2194,10 @@ export function AdminPage({
                                     <Upload className="w-3 h-3 text-[#B58A42]" />
                                     <span>Change poster</span>
                                   </button>
+                                  <button type="button" onClick={() => {
+                                    setActiveVideoEditIndex(idx);
+                                    openMediaPicker('video-poster');
+                                  }} className="rounded border border-[#B58A42]/50 bg-white px-2.5 py-1 text-xs text-[#682D42]">Media library</button>
                                   <span className="text-[11px] text-[#352D2F]/65 font-medium">
                                     Order: #{vid.displayOrder}
                                   </span>
@@ -2026,6 +2221,20 @@ export function AdminPage({
                                     placeholder="e.g. Lace detailing"
                                   />
                                 </div>
+                                <label className="block text-[11px] font-semibold text-[#682D42]">
+                                  Poster alt text
+                                  <input value={vid.posterAlt || ''} maxLength={300} onChange={(event) => handleUpdateVideoItem(idx, { posterAlt: event.target.value })} className="mt-1 w-full rounded-lg border border-[#B58A42]/40 bg-white px-3 py-2 text-xs font-normal" placeholder={vid.title} />
+                                </label>
+                                {(['Horizontal', 'Vertical'] as const).map((axisLabel, axisIndex) => (
+                                  <label key={axisLabel} className="block text-[11px] font-semibold text-[#682D42]">
+                                    Poster {axisLabel.toLowerCase()} focal point
+                                    <input type="range" min="0" max="100" value={Number.parseFloat((vid.posterObjectPosition || '50% 50%').split(/\s+/)[axisIndex])} onChange={(event) => {
+                                      const position = (vid.posterObjectPosition || '50% 50%').split(/\s+/);
+                                      position[axisIndex] = `${event.target.value}%`;
+                                      handleUpdateVideoItem(idx, { posterObjectPosition: position.join(' ') });
+                                    }} className="mt-1 block w-full accent-[#682D42]" />
+                                  </label>
+                                ))}
 
                                 <div className="w-full min-w-0 space-y-1.5">
                                   <label className="block text-[11px] font-semibold text-[#682D42] mb-0.5">
@@ -2045,19 +2254,30 @@ export function AdminPage({
                                       type="button"
                                       onClick={() => {
                                         setActiveVideoEditIndex(idx);
+                                        openMediaPicker('video-file');
+                                      }}
+                                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#B58A42]/50 bg-white px-3 py-1.5 text-xs font-semibold text-[#682D42]"
+                                    >
+                                      Choose video
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setActiveVideoEditIndex(idx);
                                         videoFileInputRef.current?.click();
                                       }}
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#B58A42]/50 bg-white text-xs font-semibold text-[#682D42] hover:bg-[#F6DCE3]/40 transition-colors shadow-2xs shrink-0"
+                                      disabled={uploadingImage}
+                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#B58A42]/50 bg-white text-xs font-semibold text-[#682D42] hover:bg-[#F6DCE3]/40 transition-colors shadow-2xs shrink-0 disabled:opacity-50"
                                     >
                                       <Upload className="w-3.5 h-3.5 text-[#B58A42]" />
-                                      <span>Upload MP4 / WebM</span>
+                                      <span>{uploadingVideoIndex === idx ? `Uploading ${uploadProgress ?? 0}%` : 'Upload MP4 / WebM'}</span>
                                     </button>
 
                                     <button
                                       type="button"
                                       onClick={() => {
                                         setActiveVideoEditIndex(idx);
-                                        videoPosterInputRef.current?.click();
+                                        openMediaPicker('video-poster');
                                       }}
                                       className="hidden sm:inline-block text-[11px] text-[#B58A42] hover:underline"
                                     >
@@ -2068,6 +2288,28 @@ export function AdminPage({
                                       Order: #{vid.displayOrder}
                                     </span>
                                   </div>
+                                  {uploadingVideoIndex === idx && uploadProgress !== null && (
+                                    <div role="status" className="space-y-1">
+                                      <div className="flex justify-between text-[11px] text-[#682D42]"><span>Uploading video…</span><span>{uploadProgress}%</span></div>
+                                      <progress max={100} value={uploadProgress} className="h-2 w-full accent-[#682D42]" />
+                                    </div>
+                                  )}
+                                  {vid.videoUrl && (
+                                    <video
+                                      src={vid.videoUrl}
+                                      poster={vid.posterImage || undefined}
+                                      controls
+                                      preload="metadata"
+                                      playsInline
+                                      aria-label={`Preview ${vid.title || `video ${idx + 1}`}`}
+                                      className="mt-2 aspect-video w-full max-w-md rounded-lg border border-[#B58A42]/35 bg-[#352D2F] object-contain"
+                                    />
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap gap-x-4 gap-y-2 border-t border-[#B58A42]/20 pt-2">
+                                  <label className="flex items-center gap-1.5 text-[11px] text-[#352D2F]"><input type="checkbox" checked={vid.autoPlay !== false} onChange={(event) => handleUpdateVideoItem(idx, { autoPlay: event.target.checked, ...(event.target.checked ? { muted: true } : {}) })} className="accent-[#682D42]" />Autoplay when opened</label>
+                                  <label className="flex items-center gap-1.5 text-[11px] text-[#352D2F]"><input type="checkbox" checked={vid.muted !== false} onChange={(event) => handleUpdateVideoItem(idx, { muted: event.target.checked })} disabled={vid.autoPlay !== false} className="accent-[#682D42] disabled:opacity-50" />Muted{vid.autoPlay !== false ? ' (required for autoplay)' : ''}</label>
+                                  <label className="flex items-center gap-1.5 text-[11px] text-[#352D2F]"><input type="checkbox" checked={vid.loop === true} onChange={(event) => handleUpdateVideoItem(idx, { loop: event.target.checked })} className="accent-[#682D42]" />Loop video</label>
                                 </div>
                               </div>
                             </div>
@@ -2152,7 +2394,7 @@ export function AdminPage({
                             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[#B58A42]/50 bg-white text-xs font-semibold text-[#682D42] hover:bg-[#FFF8EE]"
                           >
                             <Upload className="w-3.5 h-3.5 text-[#B58A42]" />
-                            <span>{uploadingImage ? 'Uploading...' : 'Change story image'}</span>
+                            <span>{uploadingImage ? `Uploading ${uploadProgress ?? 0}%` : 'Change story image'}</span>
                           </button>
                         </div>
 
@@ -2757,6 +2999,14 @@ export function AdminPage({
               </div>
             </form>
           </div>
+        )}
+        {mediaPickerTarget && (
+          <MediaAssetPicker
+            imagesOnly={mediaPickerTarget !== 'video-file'}
+            videosOnly={mediaPickerTarget === 'video-file'}
+            onClose={() => setMediaPickerTarget(null)}
+            onSelect={handleMediaAssetSelected}
+          />
         )}
       </main>
     </div>

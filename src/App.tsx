@@ -23,8 +23,10 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { CustomerOrderPreviewPage } from './pages/CustomerOrderPreviewPage';
 import { CustomerOrdersPage } from './pages/CustomerOrdersPage';
 import { AdminOrdersPreview } from './components/AdminOrdersPreview';
+import { SiteMediaProvider } from './components/SiteMediaProvider';
 import { DEFAULT_PRIVACY_POLICY } from './utils/privacyPolicy';
-import type { CartEntry, Category, Product, PublicBootstrapData, WebsiteSettings } from './types';
+import { resolveSiteMedia } from './utils/siteMedia';
+import type { CartEntry, Category, ManagedMediaReference, Product, PublicBootstrapData, SiteMediaSlot, WebsiteSettings } from './types';
 import { getProductPriceDisplay } from './utils/pricing';
 
 // Fallback initial settings matching the design references
@@ -153,6 +155,21 @@ export default function App() {
     : publicDataError
       ? 'error'
       : 'ready';
+
+  useEffect(() => {
+    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!favicon) return;
+    const url = resolveSiteMedia(settings, 'favicon').url;
+    favicon.href = url;
+    const extension = url.split(/[?#]/, 1)[0].split('.').pop()?.toLowerCase();
+    favicon.type = extension === 'jpg' || extension === 'jpeg'
+      ? 'image/jpeg'
+      : extension === 'webp'
+        ? 'image/webp'
+        : extension === 'gif'
+          ? 'image/gif'
+          : 'image/png';
+  }, [settings]);
 
   useEffect(() => {
     try {
@@ -594,6 +611,27 @@ export default function App() {
     }
   };
 
+  const handleSaveMediaSlot = async (slot: SiteMediaSlot, media: ManagedMediaReference): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const response = await fetch(`/api/admin/media/slots/${encodeURIComponent(slot)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify(media),
+      });
+      const payload = await response.json() as WebsiteSettings & { error?: string };
+      if (!response.ok) return { success: false, error: payload.error || 'The section media could not be saved.' };
+      const updated = payload;
+      setSettings((current) => ({ ...current, ...updated }));
+      return { success: true };
+    } catch (error) {
+      console.error('Could not save section media:', error);
+      return { success: false, error: 'The section media could not be saved. Please retry.' };
+    }
+  };
+
   // Determine current page view
   const isAdminRecoveryRoute = currentPath === '/admin/forgot-password' || currentPath === '/admin/reset-password';
   const isAdminRoute = !isAdminRecoveryRoute && (currentPath === '/admin' || currentPath.startsWith('/admin/'));
@@ -634,12 +672,14 @@ export default function App() {
           : null;
 
   // Admin initial tab
-  let adminInitialTab: 'products' | 'categories' | 'orders' | 'settings' = 'products';
+  let adminInitialTab: 'products' | 'categories' | 'orders' | 'settings' | 'media' = 'products';
   if (currentPath.includes('/categories')) adminInitialTab = 'categories';
   if (currentPath.includes('/orders')) adminInitialTab = 'orders';
   if (currentPath.includes('/settings')) adminInitialTab = 'settings';
+  if (currentPath.includes('/media')) adminInitialTab = 'media';
 
   return (
+    <SiteMediaProvider settings={settings}>
     <div className="min-h-screen flex flex-col bg-[#FFF8EE] text-[#352D2F]">
       {isAdminPreviewRoute ? (
         <AdminOrdersPreview currentPath={currentPath} onNavigate={navigate} />
@@ -693,6 +733,7 @@ export default function App() {
             onDeleteCategory={handleDeleteCategory}
             onReorderCategories={handleReorderCategories}
             onSaveSettings={handleSaveSettings}
+            onSaveMediaSlot={handleSaveMediaSlot}
             initialTab={adminInitialTab}
           />
         )
@@ -906,5 +947,6 @@ export default function App() {
         </>
       )}
     </div>
+    </SiteMediaProvider>
   );
 }

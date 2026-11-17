@@ -1,5 +1,6 @@
 import { SafeImage } from './SafeImage';
 import type { CSSProperties } from 'react';
+import { useSiteMedia } from './SiteMediaProvider';
 
 export type HangingDecorationPlacement = 'upper-left' | 'upper-right' | 'upper-right-inner';
 
@@ -14,6 +15,7 @@ interface HangingDecorationsProps {
 }
 
 export function HangingDecoration({ placement, size, stringLength }: HangingDecorationProps) {
+  const media = useSiteMedia('hangingOrnament');
   return (
     <div
       className={`hanging-decoration hanging-decoration--${placement}`}
@@ -26,10 +28,10 @@ export function HangingDecoration({ placement, size, stringLength }: HangingDeco
       <span className="hanging-decoration__string" />
       <SafeImage
         className="hanging-decoration__lantern"
-        src="/assets/images/hanging-lantern.svg"
+        src={media.url}
         alt=""
         draggable={false}
-        style={{ backgroundColor: 'transparent' }}
+        style={{ backgroundColor: 'transparent', objectPosition: media.objectPosition }}
       />
     </div>
   );

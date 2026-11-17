@@ -122,9 +122,10 @@ export function ProductCard({ product, category, whatsappNumber, onShopNow, onAd
       >
         <SafeImage
           src={product.image}
-          alt={product.name}
+          alt={product.imageAlt || product.name}
           className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           loading="lazy"
+          style={{ objectPosition: product.imageObjectPosition || '50% 50%' }}
         />
       </a>
 

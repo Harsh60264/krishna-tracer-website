@@ -94,9 +94,10 @@ export function SpotlightStrip({ products, onSelectProduct }: SpotlightStripProp
                 <div className="w-full aspect-[4/3] bg-[#F6DCE3]/40 overflow-hidden relative">
                   <SafeImage
                     src={prod.image}
-                    alt=""
+                    alt={prod.imageAlt || prod.name}
                     className="w-full h-full object-cover group-hover/card:scale-105 transition-transform duration-300"
                     loading="lazy"
+                    style={{ objectPosition: prod.imageObjectPosition || '50% 50%' }}
                   />
                 </div>
                 {/* HTML Text Label below the image */}
@@ -120,9 +121,10 @@ export function SpotlightStrip({ products, onSelectProduct }: SpotlightStripProp
                 <div className="w-full aspect-[4/3] bg-[#F6DCE3]/40 overflow-hidden relative">
                   <SafeImage
                     src={prod.image}
-                    alt=""
+                    alt={prod.imageAlt || prod.name}
                     className="w-full h-full object-cover group-hover/card:scale-105 transition-transform duration-300"
                     loading="lazy"
+                    style={{ objectPosition: prod.imageObjectPosition || '50% 50%' }}
                   />
                 </div>
                 <div className="py-2.5 px-2 bg-[#FFF8EE] border-t border-[#B58A42]/25">

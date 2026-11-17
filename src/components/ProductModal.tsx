@@ -61,8 +61,9 @@ export function ProductModal({ product, category, settings, onClose }: ProductMo
         <div className="w-full md:w-1/2 bg-[#F6DCE3]/30 min-h-[260px] md:min-h-[380px] relative overflow-hidden flex items-center justify-center">
           <SafeImage
             src={product.image}
-            alt={product.name}
+            alt={product.imageAlt || product.name}
             className="w-full h-full object-cover"
+            style={{ objectPosition: product.imageObjectPosition || '50% 50%' }}
           />
         </div>
 

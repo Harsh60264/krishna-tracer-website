@@ -3,6 +3,7 @@ import React from 'react';
 import { ArrowRight, MessageCircle } from 'lucide-react';
 import { FloralCorner, FloralDivider } from '../components/Ornaments';
 import { createWhatsAppGeneralLink } from '../utils/whatsapp';
+import { useSiteMedia } from '../components/SiteMediaProvider';
 import type { WebsiteSettings } from '../types';
 
 interface OurStoryPageProps {
@@ -11,6 +12,10 @@ interface OurStoryPageProps {
 }
 
 export function OurStoryPage({ settings, onNavigate }: OurStoryPageProps) {
+  const heroMedia = useSiteMedia('ourStoryHero');
+  const celebrationsMedia = useSiteMedia('storyCelebrations');
+  const devotionMedia = useSiteMedia('storyDevotion');
+  const creativityMedia = useSiteMedia('storyCreativity');
   const whatsappUrl = createWhatsAppGeneralLink(settings.whatsappNumber);
 
   return (
@@ -23,9 +28,10 @@ export function OurStoryPage({ settings, onNavigate }: OurStoryPageProps) {
             <div className="lg:col-span-6">
               <div className="rounded-2xl overflow-hidden border border-[#B58A42]/40 shadow-xl aspect-[4/3] bg-[#F6DCE3]/30 relative">
                 <SafeImage
-                  src="/assets/images/collections_hero_clean.jpg"
-                  alt="Krishna Tracer Heritage Craftsmanship"
+                  src={heroMedia.url}
+                  alt={heroMedia.alt}
                   className="w-full h-full object-cover"
+                  style={{ objectPosition: heroMedia.objectPosition }}
                   loading="eager"
                 />
               </div>
@@ -85,9 +91,10 @@ export function OurStoryPage({ settings, onNavigate }: OurStoryPageProps) {
               </h3>
               <div className="w-full aspect-[16/9] rounded-lg overflow-hidden bg-[#F6DCE3]/40 border border-[#B58A42]/20 mb-4">
                 <SafeImage
-                  src="/assets/images/story_celebrations.jpg"
-                  alt="Wedding celebration essentials"
+                  src={celebrationsMedia.url}
+                  alt={celebrationsMedia.alt}
                   className="w-full h-full object-cover"
+                  style={{ objectPosition: celebrationsMedia.objectPosition }}
                   loading="lazy"
                 />
               </div>
@@ -103,9 +110,10 @@ export function OurStoryPage({ settings, onNavigate }: OurStoryPageProps) {
               </h3>
               <div className="w-full aspect-[16/9] rounded-lg overflow-hidden bg-[#F6DCE3]/40 border border-[#B58A42]/20 mb-4">
                 <SafeImage
-                  src="/assets/images/story_devotion.jpg"
-                  alt="Bhagwan Ji Shringaar poshaak and accessories"
+                  src={devotionMedia.url}
+                  alt={devotionMedia.alt}
                   className="w-full h-full object-cover"
+                  style={{ objectPosition: devotionMedia.objectPosition }}
                   loading="lazy"
                 />
               </div>
@@ -121,9 +129,10 @@ export function OurStoryPage({ settings, onNavigate }: OurStoryPageProps) {
               </h3>
               <div className="w-full aspect-[16/9] rounded-lg overflow-hidden bg-[#F6DCE3]/40 border border-[#B58A42]/20 mb-4">
                 <SafeImage
-                  src="/assets/images/story_creativity.jpg"
-                  alt="Artisan latkans, tassels and craft supplies"
+                  src={creativityMedia.url}
+                  alt={creativityMedia.alt}
                   className="w-full h-full object-cover"
+                  style={{ objectPosition: creativityMedia.objectPosition }}
                   loading="lazy"
                 />
               </div>

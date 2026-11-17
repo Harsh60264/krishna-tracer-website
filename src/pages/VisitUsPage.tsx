@@ -3,6 +3,7 @@ import React from 'react';
 import { MapPin, Phone, MessageCircle, Clock, Navigation, Gift, Sparkles, HelpCircle } from 'lucide-react';
 import { FloralCorner, FloralDivider } from '../components/Ornaments';
 import { createWhatsAppGeneralLink, createWhatsAppCustomLink } from '../utils/whatsapp';
+import { useSiteMedia } from '../components/SiteMediaProvider';
 import type { WebsiteSettings } from '../types';
 
 interface VisitUsPageProps {
@@ -11,6 +12,7 @@ interface VisitUsPageProps {
 }
 
 export function VisitUsPage({ settings, onNavigate }: VisitUsPageProps) {
+  const heroMedia = useSiteMedia('visitUsHero');
   const whatsappUrl = createWhatsAppGeneralLink(settings.whatsappNumber);
   const photoEnquiryUrl = createWhatsAppCustomLink(
     settings.whatsappNumber,
@@ -135,9 +137,10 @@ export function VisitUsPage({ settings, onNavigate }: VisitUsPageProps) {
             <div className="lg:col-span-6">
               <div className="rounded-2xl overflow-hidden border border-[#B58A42]/40 shadow-xl aspect-[4/3] bg-[#F6DCE3]/30">
                 <SafeImage
-                  src="/assets/images/collections_hero_clean.jpg"
-                  alt="Krishna Tracer Store Visit"
+                  src={heroMedia.url}
+                  alt={heroMedia.alt}
                   className="w-full h-full object-cover"
+                  style={{ objectPosition: heroMedia.objectPosition }}
                   loading="eager"
                 />
               </div>

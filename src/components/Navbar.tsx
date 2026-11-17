@@ -177,7 +177,11 @@ export function Navbar({
             className="flex items-center gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#B58A42] rounded-md"
             aria-label="Krishna Tracer Home"
           >
-            <BrandLogo size={46} className="sm:w-[48px] sm:h-[48px] w-[36px] h-[36px] transition-transform group-hover:scale-105" />
+            <BrandLogo
+              size={46}
+              settingsReady={settingsStatus !== 'loading'}
+              className="sm:w-[48px] sm:h-[48px] w-[36px] h-[36px] transition-transform group-hover:scale-105"
+            />
             <div className="flex flex-col">
               <span className="font-serif text-xl sm:text-2xl font-bold tracking-tight text-[#682D42] leading-none">
                 Krishna Tracer

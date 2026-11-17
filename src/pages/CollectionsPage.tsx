@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Search } from 'lucide-react';
 import { FloralCorner } from '../components/Ornaments';
 import { ProductCard } from '../components/ProductCard';
+import { useSiteMedia } from '../components/SiteMediaProvider';
 import type { Category, Product, WebsiteSettings } from '../types';
 
 interface CollectionsPageProps {
@@ -45,6 +46,7 @@ export function CollectionsPage({
   onAddToCart,
   onNavigateHome,
 }: CollectionsPageProps) {
+  const bannerMedia = useSiteMedia('storeBanner');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategoryId, setActiveCategoryId] = useState<string | null>(() =>
     resolveCategoryId(selectedCategoryName, categories)
@@ -154,9 +156,10 @@ export function CollectionsPage({
           {/* Right Product Photography filling top, bottom and right edges */}
           <div className="absolute inset-y-0 right-0 w-[55%] lg:w-[58%] h-full pointer-events-none overflow-hidden">
             <SafeImage
-              src="/assets/images/collections_hero_clean.jpg"
-              alt="Store — Wedding essentials, divine shringaar & thoughtful details"
+              src={bannerMedia.url}
+              alt={bannerMedia.alt}
               className="w-full h-full object-cover object-left"
+              style={{ objectPosition: bannerMedia.objectPosition }}
               loading="eager"
             />
             {/* Soft cream-to-transparent transition on the left edge */}
@@ -255,9 +258,10 @@ export function CollectionsPage({
           {/* Clean product photograph spanning width */}
           <div className="w-full aspect-[21/9] overflow-hidden border-t border-[#B58A42]/20">
             <SafeImage
-              src="/assets/images/collections_hero_clean.jpg"
-              alt="Store Preview"
+              src={bannerMedia.url}
+              alt={bannerMedia.alt}
               className="w-full h-full object-cover"
+              style={{ objectPosition: bannerMedia.objectPosition }}
               loading="eager"
             />
           </div>

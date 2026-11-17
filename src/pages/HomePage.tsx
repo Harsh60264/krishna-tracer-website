@@ -16,6 +16,7 @@ import {
 import { SafeImage } from '../components/SafeImage';
 import { SpotlightStrip } from '../components/SpotlightStrip';
 import { VideoModal } from '../components/VideoModal';
+import { useSiteMedia } from '../components/SiteMediaProvider';
 import {
   createWhatsAppGeneralLink,
   createWhatsAppPhotoEnquiryLink,
@@ -34,7 +35,7 @@ interface HomePageProps {
   onSelectProduct: (product: Product) => void;
 }
 
-function HeroPhotograph({ src, alt, className }: { src: string; alt: string; className: string }) {
+function HeroPhotograph({ src, alt, className, objectPosition }: { src: string; alt: string; className: string; objectPosition: string }) {
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const isLoaded = Boolean(src) && loadedSrc === src;
@@ -68,6 +69,7 @@ function HeroPhotograph({ src, alt, className }: { src: string; alt: string; cla
           src={src}
           alt={alt}
           className={`${className} transition-opacity duration-200 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+          style={{ objectPosition }}
           loading="eager"
           onLoad={() => setLoadedSrc(src)}
           onError={() => setFailedSrc(src)}
@@ -119,6 +121,9 @@ export function HomePage({
   onNavigate,
   onSelectProduct,
 }: HomePageProps) {
+  const heroMedia = useSiteMedia('homeHero');
+  const storyMedia = useSiteMedia('homeStory');
+  const shopMedia = useSiteMedia('homeVisitShop');
   const whatsappGeneralUrl = createWhatsAppGeneralLink(settings.whatsappNumber);
   const whatsappPhotoEnquiryUrl = createWhatsAppPhotoEnquiryLink(settings.whatsappNumber);
   const heroHeadline = settings.heroHeadline.trim() || defaultHeroHeadline;
@@ -157,9 +162,10 @@ export function HomePage({
         {/* Full-bleed Right Photography (occupies ~58-60% width, spans top to bottom and right edge) */}
         <div className="absolute right-0 top-0 bottom-0 w-[58%] lg:w-[60%] xl:w-[62%] h-full z-0 overflow-hidden bg-[#F6DCE3]/30">
           <HeroPhotograph
-            src={settings.heroImage}
-            alt="Krishna Tracer Wedding Details & Shringaar"
-            className="h-full w-full object-cover object-[24%_center] xl:object-[20%_center]"
+            src={heroMedia.url}
+            alt={heroMedia.alt}
+            className="h-full w-full object-cover"
+            objectPosition={heroMedia.objectPosition}
           />
           {/* Subtle horizontal cream-to-transparent fade across the left edge of the photo */}
           <div className="absolute inset-y-0 left-0 w-36 lg:w-48 xl:w-64 bg-gradient-to-r from-[#FFF8EE] via-[#FFF8EE]/80 via-35% to-transparent pointer-events-none" />
@@ -250,9 +256,10 @@ export function HomePage({
         {/* Large clean product photography spanning mobile hero width */}
         <div className="w-full max-w-md aspect-[16/10] overflow-hidden bg-[#F6DCE3]/30 mb-6 relative">
           <HeroPhotograph
-            src={settings.heroImage}
-            alt="Krishna Tracer Wedding Essentials and Shringaar"
+            src={heroMedia.url}
+            alt={heroMedia.alt}
             className="h-full w-full object-cover"
+            objectPosition={heroMedia.objectPosition}
           />
         </div>
 
@@ -308,9 +315,10 @@ export function HomePage({
                 <div className="w-full aspect-[4/3] overflow-hidden bg-[#F6DCE3]/40 relative">
                   <SafeImage
                     src={cat.image}
-                    alt={cat.name}
+                    alt={cat.imageAlt || cat.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     loading="lazy"
+                    style={{ objectPosition: cat.imageObjectPosition || '50% 50%' }}
                   />
                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors" />
                 </div>
@@ -338,9 +346,10 @@ export function HomePage({
                   <div className="w-full aspect-[16/10] sm:aspect-[4/3] overflow-hidden bg-[#F6DCE3]/40 relative">
                     <SafeImage
                       src={cat.image}
-                      alt={cat.name}
+                      alt={cat.imageAlt || cat.name}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       loading="lazy"
+                      style={{ objectPosition: cat.imageObjectPosition || '50% 50%' }}
                     />
                   </div>
                   <div className="py-2.5 px-2 bg-[#FFF8EE] border-t border-[#B58A42]/30">
@@ -388,9 +397,10 @@ export function HomePage({
                   <div className="relative aspect-[3/4] bg-[#FFF8EE] overflow-hidden">
                     <SafeImage
                       src={video.posterImage}
-                      alt={video.title}
+                      alt={video.posterAlt || video.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       loading="lazy"
+                      style={{ objectPosition: video.posterObjectPosition || '50% 50%' }}
                     />
                     <div className="absolute inset-0 bg-black/15 group-hover:bg-black/25 transition-colors" />
 
@@ -429,9 +439,10 @@ export function HomePage({
                   <div className="relative aspect-[3/4] bg-[#FFF8EE] overflow-hidden">
                     <SafeImage
                       src={video.posterImage}
-                      alt={video.title}
+                      alt={video.posterAlt || video.title}
                       className="w-full h-full object-cover"
                       loading="lazy"
+                      style={{ objectPosition: video.posterObjectPosition || '50% 50%' }}
                     />
                     <button
                       onClick={(e) => {
@@ -469,9 +480,10 @@ export function HomePage({
               <div className="md:col-span-6">
                 <div className="rounded-2xl overflow-hidden border border-[#B58A42]/40 shadow-sm aspect-[16/10] bg-[#F6DCE3]/30 relative">
                   <SafeImage
-                    src={settings.storyImage || '/assets/images/story_shop_detail.jpg'}
-                    alt="Krishna Tracer Heritage Collection & Laces"
+                    src={storyMedia.url}
+                    alt={storyMedia.alt}
                     className="w-full h-full object-cover"
+                    style={{ objectPosition: storyMedia.objectPosition }}
                     loading="lazy"
                   />
                 </div>
@@ -567,12 +579,13 @@ export function HomePage({
             {/* Content Split: Real Shop Photo (if uploaded) or tidy text layout */}
             <div className="flex flex-col md:flex-row items-center justify-center gap-8 lg:gap-12">
               {/* If a real shop photo has been uploaded, render it */}
-              {settings.visitShopPhoto ? (
+              {shopMedia.url ? (
                 <div className="w-full md:w-1/2 max-w-md aspect-[16/10] rounded-xl overflow-hidden border border-[#B58A42]/40 shadow-xs bg-[#F6DCE3]/30">
                   <SafeImage
-                    src={settings.visitShopPhoto}
-                    alt="Krishna Tracer Store Front"
+                    src={shopMedia.url}
+                    alt={shopMedia.alt}
                     className="w-full h-full object-cover"
+                    style={{ objectPosition: shopMedia.objectPosition }}
                   />
                 </div>
               ) : null}
@@ -580,7 +593,7 @@ export function HomePage({
               {/* Store Details Card (centered when no shop photo uploaded) */}
               <div
                 className={`w-full ${
-                  settings.visitShopPhoto ? 'md:w-1/2' : 'max-w-xl mx-auto'
+                  shopMedia.url ? 'md:w-1/2' : 'max-w-xl mx-auto'
                 } bg-[#FFF8EE] rounded-2xl border border-[#B58A42]/40 p-6 sm:p-7 shadow-2xs space-y-4`}
               >
                 {/* Location */}

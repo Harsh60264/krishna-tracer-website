@@ -59,7 +59,7 @@ export function CartPage({ cart, products, settings, onChangeQuantity, onRemove,
                 const available = Boolean(product.onlinePurchaseEnabled && product.onlinePurchaseConfigured && price && stock > 0);
                 return (
                   <article key={`${entry.productId}:${entry.variantId || ''}`} className="flex min-w-0 gap-3 rounded-xl border border-[#B58A42]/35 bg-[#FFF8EE] p-3 sm:gap-4 sm:p-4">
-                    <SafeImage src={variant?.image || product.image} alt="" className="h-20 w-20 shrink-0 rounded-lg border border-[#B58A42]/25 object-cover sm:h-24 sm:w-24" />
+                    <SafeImage src={variant?.image || product.image} alt={variant?.imageAlt || product.imageAlt || product.name} style={{ objectPosition: variant?.imageObjectPosition || product.imageObjectPosition || '50% 50%' }} className="h-20 w-20 shrink-0 rounded-lg border border-[#B58A42]/25 object-cover sm:h-24 sm:w-24" />
                     <div className="min-w-0 flex-1">
                       <h2 className="font-serif text-base font-bold text-[#682D42] sm:text-lg">{product.name}</h2>
                       {variant && <p className="text-xs text-[#352D2F]/75">{variant.label}</p>}

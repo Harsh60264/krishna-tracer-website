@@ -214,7 +214,11 @@ export function Footer({
         <div className="pt-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-4 text-left xl:grid-cols-[minmax(200px,auto)_minmax(0,1fr)_auto] xl:gap-4">
           {/* Logo & Brand Wordmark */}
           <div className="flex min-w-0 items-center gap-2 sm:gap-3 md:shrink-0">
-            <BrandLogo size={32} className="border-[#B58A42]/50 bg-[#FFF8EE]" />
+            <BrandLogo
+              size={32}
+              settingsReady={settingsStatus !== 'loading'}
+              className="border-[#B58A42]/50 bg-[#FFF8EE]"
+            />
             <div className="flex min-w-0 flex-col gap-1 md:flex-row md:items-center md:gap-2.5">
               <span className="font-serif text-base sm:text-lg font-bold tracking-tight text-[#FFF8EE]">
                 Krishna Tracer

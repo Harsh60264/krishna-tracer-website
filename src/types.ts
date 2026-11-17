@@ -3,8 +3,46 @@ export interface Category {
   name: string;
   slug: string;
   image: string;
+  imageAlt?: string;
+  imageObjectPosition?: string;
   isVisible: boolean;
   displayOrder: number;
+}
+
+export interface MediaPresentation {
+  alt: string;
+  objectPosition: string;
+}
+
+export interface MediaAsset {
+  url: string;
+  filename: string;
+  contentType: string;
+  size: number;
+  lastModified?: string;
+  usageCount: number;
+}
+
+export type SiteMediaSlot =
+  | 'homeHero'
+  | 'homeStory'
+  | 'homeVisitShop'
+  | 'storeBanner'
+  | 'ourStoryHero'
+  | 'storyCelebrations'
+  | 'storyDevotion'
+  | 'storyCreativity'
+  | 'visitUsHero'
+  | 'brandLogo'
+  | 'favicon'
+  | 'hangingOrnament'
+  | 'botanicalSprig'
+  | 'floralDivider'
+  | 'footerMandala'
+  | 'photoEnquiryGraphic';
+
+export interface ManagedMediaReference extends MediaPresentation {
+  url: string;
 }
 
 export interface Product {
@@ -18,6 +56,8 @@ export interface Product {
   isVisible: boolean;
   isHighlighted: boolean;
   image: string;
+  imageAlt?: string;
+  imageObjectPosition?: string;
   onlinePurchaseEnabled?: boolean;
   onlinePurchaseConfigured?: boolean;
   sellingUnit?: string;
@@ -26,6 +66,7 @@ export interface Product {
   stockQuantity?: number;
   variants?: ProductVariant[];
   additionalImages?: string[];
+  additionalImageMedia?: MediaPresentation[];
   taxRatePercent?: number;
 }
 
@@ -36,6 +77,8 @@ export interface ProductVariant {
   salePrice?: number | null;
   stockQuantity: number;
   image?: string;
+  imageAlt?: string;
+  imageObjectPosition?: string;
 }
 
 export interface CartEntry {
@@ -48,15 +91,22 @@ export interface ProductVideoItem {
   id: string;
   title: string;
   posterImage: string;
+  posterAlt?: string;
+  posterObjectPosition?: string;
   videoUrl: string;
   displayOrder: number;
   isVisible: boolean;
+  autoPlay?: boolean;
+  muted?: boolean;
+  loop?: boolean;
 }
 
 export interface WebsiteSettings {
   heroHeadline: string;
   heroSupportingText: string;
   heroImage: string;
+  siteMedia?: Partial<Record<SiteMediaSlot, ManagedMediaReference>>;
+  mediaMetadata?: Partial<Record<SiteMediaSlot, MediaPresentation>>;
   whatsappNumber: string;
   primaryCallNumber: string;
   secondaryCallNumber: string;

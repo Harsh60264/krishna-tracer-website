@@ -8,8 +8,24 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import multer from 'multer';
 import crypto from 'crypto';
-import type { DeliveryAddress, PaymentStatus, ProductVariant, StoreOrder } from './src/types';
+import type {
+  DeliveryAddress,
+  ManagedMediaReference,
+  MediaAsset,
+  MediaPresentation,
+  PaymentStatus,
+  ProductVariant,
+  SiteMediaSlot,
+  StoreOrder,
+} from './src/types';
 import { DEFAULT_PRIVACY_POLICY } from './src/utils/privacyPolicy.js';
+import { SITE_MEDIA_SLOTS, isSiteMediaSlot } from './src/utils/siteMedia.js';
+import {
+  getMediaFileError,
+  getMediaFileMetadataError,
+  isValidMediaObjectPosition,
+  MAX_MEDIA_FILE_BYTES,
+} from './src/utils/mediaValidation.js';
 import { isValidIndianPinCode } from './src/utils/delivery.js';
 import { consumeCashOnDeliveryInventory, markCodPaymentCollected } from './src/utils/codOrders.js';
 import {
@@ -64,15 +80,22 @@ const storage = useSupabasePersistence() ? multer.memoryStorage() : multer.diskS
 
 const upload = multer({
   storage,
-  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB limit for images & short clips
+  limits: { fileSize: MAX_MEDIA_FILE_BYTES },
   fileFilter: (_req, file, cb) => {
-    const allowed = /jpeg|jpg|png|webp|gif|mp4|webm/;
-    const ext = allowed.test(path.extname(file.originalname).toLowerCase());
-    const mime = allowed.test(file.mimetype) || file.mimetype.startsWith('video/') || file.mimetype.startsWith('image/');
-    if (ext && mime) {
+    const extension = path.extname(file.originalname).toLowerCase();
+    const expectedMime: Record<string, string> = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+      '.gif': 'image/gif',
+      '.mp4': 'video/mp4',
+      '.webm': 'video/webm',
+    };
+    if (expectedMime[extension] === file.mimetype.toLowerCase()) {
       return cb(null, true);
     }
-    cb(new Error('Only JPEG, PNG, WEBP, GIF, and MP4/WebM files are allowed'));
+    cb(new Error('Use a matching JPEG, PNG, WebP, GIF, MP4, or WebM file. SVG and other formats are not supported.'));
   },
 });
 
@@ -85,6 +108,8 @@ interface DatabaseSchema {
     heroHeadline: string;
     heroSupportingText: string;
     heroImage: string;
+    siteMedia?: Partial<Record<SiteMediaSlot, ManagedMediaReference>>;
+    mediaMetadata?: Partial<Record<SiteMediaSlot, MediaPresentation>>;
     whatsappNumber: string;
     primaryCallNumber: string;
     secondaryCallNumber: string;
@@ -110,6 +135,11 @@ interface DatabaseSchema {
       videoUrl: string;
       displayOrder: number;
       isVisible: boolean;
+      posterAlt?: string;
+      posterObjectPosition?: string;
+      autoPlay?: boolean;
+      muted?: boolean;
+      loop?: boolean;
     }>;
     showStorySection?: boolean;
     storyHeading?: string;
@@ -129,6 +159,8 @@ interface DatabaseSchema {
     name: string;
     slug: string;
     image: string;
+    imageAlt?: string;
+    imageObjectPosition?: string;
     isVisible: boolean;
     displayOrder: number;
   }>;
@@ -143,6 +175,8 @@ interface DatabaseSchema {
     isVisible: boolean;
     isHighlighted: boolean;
     image: string;
+    imageAlt?: string;
+    imageObjectPosition?: string;
     onlinePurchaseEnabled?: boolean;
     sellingUnit?: string;
     minimumQuantity?: number;
@@ -150,6 +184,7 @@ interface DatabaseSchema {
     stockQuantity?: number;
     variants?: ProductVariant[];
     additionalImages?: string[];
+    additionalImageMedia?: MediaPresentation[];
     taxRatePercent?: number;
   }>;
   orders?: StoreOrder[];
@@ -581,7 +616,10 @@ function normalizeProductVariants(value: unknown, requirePrices: boolean): Produ
       (requirePrices && Number(option.price) <= 0) ||
       !Number.isFinite(Number(option.stockQuantity)) || Number(option.stockQuantity) < 0 ||
       (option.salePrice != null && (!Number.isFinite(Number(option.salePrice)) || Number(option.salePrice) <= 0 || Number(option.salePrice) >= Number(option.price))) ||
-      (option.image !== undefined && typeof option.image !== 'string')
+      (option.image !== undefined && typeof option.image !== 'string') ||
+      (option.imageAlt !== undefined && typeof option.imageAlt !== 'string') ||
+      (option.imageObjectPosition !== undefined &&
+        (typeof option.imageObjectPosition !== 'string' || !isValidMediaObjectPosition(option.imageObjectPosition)))
     ) return null;
     variants.push({
       id: option.id.trim(),
@@ -590,6 +628,10 @@ function normalizeProductVariants(value: unknown, requirePrices: boolean): Produ
       salePrice: option.salePrice == null || option.salePrice === '' ? undefined : Number(option.salePrice),
       stockQuantity: Number(option.stockQuantity),
       image: typeof option.image === 'string' ? option.image : undefined,
+      imageAlt: typeof option.imageAlt === 'string' ? option.imageAlt.slice(0, 300) : undefined,
+      imageObjectPosition: typeof option.imageObjectPosition === 'string' && isValidMediaObjectPosition(option.imageObjectPosition)
+        ? option.imageObjectPosition
+        : undefined,
     });
   }
   return new Set(variants.map((variant) => variant.id)).size === variants.length ? variants : null;
@@ -2249,6 +2291,17 @@ app.post('/api/admin/products', authMiddleware, (req: Request, res: Response) =>
     res.status(400).json({ error: 'Product options must have unique IDs, names, positive prices, and non-negative stock.' });
     return;
   }
+  if (
+    (req.body.imageObjectPosition !== undefined && !isValidMediaObjectPosition(String(req.body.imageObjectPosition))) ||
+    (Array.isArray(req.body.additionalImageMedia) && req.body.additionalImageMedia.some((item: unknown) =>
+      !item || typeof item !== 'object' ||
+      typeof (item as MediaPresentation).alt !== 'string' ||
+      typeof (item as MediaPresentation).objectPosition !== 'string' ||
+      !isValidMediaObjectPosition((item as MediaPresentation).objectPosition)))
+  ) {
+    res.status(400).json({ error: 'Product image focal-point settings are invalid.' });
+    return;
+  }
 
   const newProduct = {
     id: `prod-${Date.now()}`,
@@ -2263,6 +2316,8 @@ app.post('/api/admin/products', authMiddleware, (req: Request, res: Response) =>
     isVisible: isVisible !== false,
     isHighlighted: Boolean(isHighlighted),
     image: image || '/assets/images/prod_thali.jpg',
+    imageAlt: typeof req.body.imageAlt === 'string' ? req.body.imageAlt.slice(0, 300) : name.trim(),
+    imageObjectPosition: typeof req.body.imageObjectPosition === 'string' ? req.body.imageObjectPosition : '50% 50%',
     onlinePurchaseEnabled,
     sellingUnit: typeof req.body.sellingUnit === 'string' ? req.body.sellingUnit.trim() : 'piece',
     minimumQuantity: Number(req.body.minimumQuantity ?? 1),
@@ -2271,6 +2326,12 @@ app.post('/api/admin/products', authMiddleware, (req: Request, res: Response) =>
     variants,
     additionalImages: Array.isArray(req.body.additionalImages)
       ? req.body.additionalImages.filter((url: unknown): url is string => typeof url === 'string')
+      : [],
+    additionalImageMedia: Array.isArray(req.body.additionalImageMedia)
+      ? req.body.additionalImageMedia.map((item: MediaPresentation) => ({
+          alt: item.alt.slice(0, 300),
+          objectPosition: item.objectPosition,
+        }))
       : [],
     taxRatePercent: req.body.taxRatePercent === undefined ? undefined : Number(req.body.taxRatePercent),
   };
@@ -2321,6 +2382,17 @@ app.put('/api/admin/products/:id', authMiddleware, (req: Request, res: Response)
     res.status(400).json({ error: 'Product name cannot be empty' });
     return;
   }
+  if (
+    (req.body.imageObjectPosition !== undefined && !isValidMediaObjectPosition(String(req.body.imageObjectPosition))) ||
+    (Array.isArray(req.body.additionalImageMedia) && req.body.additionalImageMedia.some((item: unknown) =>
+      !item || typeof item !== 'object' ||
+      typeof (item as MediaPresentation).alt !== 'string' ||
+      typeof (item as MediaPresentation).objectPosition !== 'string' ||
+      !isValidMediaObjectPosition((item as MediaPresentation).objectPosition)))
+  ) {
+    res.status(400).json({ error: 'Product image focal-point settings are invalid.' });
+    return;
+  }
 
   let variants = db.products[index].variants;
   if (req.body.variants !== undefined) {
@@ -2350,6 +2422,12 @@ app.put('/api/admin/products/:id', authMiddleware, (req: Request, res: Response)
     isVisible: isVisible !== undefined ? Boolean(isVisible) : db.products[index].isVisible,
     isHighlighted: isHighlighted !== undefined ? Boolean(isHighlighted) : db.products[index].isHighlighted,
     image: image !== undefined ? image : db.products[index].image,
+    imageAlt: req.body.imageAlt !== undefined
+      ? String(req.body.imageAlt).slice(0, 300)
+      : db.products[index].imageAlt,
+    imageObjectPosition: req.body.imageObjectPosition !== undefined
+      ? String(req.body.imageObjectPosition)
+      : db.products[index].imageObjectPosition,
     onlinePurchaseEnabled: req.body.onlinePurchaseEnabled !== undefined
       ? Boolean(req.body.onlinePurchaseEnabled)
       : db.products[index].onlinePurchaseEnabled,
@@ -2371,6 +2449,14 @@ app.put('/api/admin/products/:id', authMiddleware, (req: Request, res: Response)
           ? req.body.additionalImages.filter((url: unknown): url is string => typeof url === 'string')
           : db.products[index].additionalImages)
       : db.products[index].additionalImages,
+    additionalImageMedia: req.body.additionalImageMedia !== undefined
+      ? (Array.isArray(req.body.additionalImageMedia)
+          ? req.body.additionalImageMedia.map((item: MediaPresentation) => ({
+              alt: item.alt.slice(0, 300),
+              objectPosition: item.objectPosition,
+            }))
+          : db.products[index].additionalImageMedia)
+      : db.products[index].additionalImageMedia,
     taxRatePercent: req.body.taxRatePercent === null || req.body.taxRatePercent === ''
       ? undefined
       : req.body.taxRatePercent !== undefined
@@ -2480,6 +2566,10 @@ app.post('/api/admin/categories', authMiddleware, (req: Request, res: Response) 
     res.status(400).json({ error: 'Category name is required' });
     return;
   }
+  if (req.body.imageObjectPosition !== undefined && !isValidMediaObjectPosition(String(req.body.imageObjectPosition))) {
+    res.status(400).json({ error: 'Category image focal-point settings are invalid.' });
+    return;
+  }
 
   const maxOrder = db.categories.reduce((max, c) => Math.max(max, c.displayOrder || 0), 0);
 
@@ -2488,6 +2578,8 @@ app.post('/api/admin/categories', authMiddleware, (req: Request, res: Response) 
     name: name.trim(),
     slug: name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
     image: image || '/assets/images/cat_wedding.jpg',
+    imageAlt: typeof req.body.imageAlt === 'string' ? req.body.imageAlt.slice(0, 300) : name.trim(),
+    imageObjectPosition: typeof req.body.imageObjectPosition === 'string' ? req.body.imageObjectPosition : '50% 50%',
     isVisible: isVisible !== false,
     displayOrder: displayOrder !== undefined ? Number(displayOrder) : maxOrder + 1,
   };
@@ -2509,12 +2601,22 @@ app.put('/api/admin/categories/:id', authMiddleware, (req: Request, res: Respons
   }
 
   const { name, image, isVisible, displayOrder } = req.body;
+  if (req.body.imageObjectPosition !== undefined && !isValidMediaObjectPosition(String(req.body.imageObjectPosition))) {
+    res.status(400).json({ error: 'Category image focal-point settings are invalid.' });
+    return;
+  }
 
   const updated = {
     ...db.categories[index],
     name: name !== undefined ? name.trim() : db.categories[index].name,
     slug: name !== undefined ? name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') : db.categories[index].slug,
     image: image !== undefined ? image : db.categories[index].image,
+    imageAlt: req.body.imageAlt !== undefined
+      ? String(req.body.imageAlt).slice(0, 300)
+      : db.categories[index].imageAlt,
+    imageObjectPosition: req.body.imageObjectPosition !== undefined
+      ? String(req.body.imageObjectPosition)
+      : db.categories[index].imageObjectPosition,
     isVisible: isVisible !== undefined ? Boolean(isVisible) : db.categories[index].isVisible,
     displayOrder: displayOrder !== undefined ? Number(displayOrder) : db.categories[index].displayOrder,
   };
@@ -2606,6 +2708,12 @@ app.put('/api/admin/settings', authMiddleware, (req: Request, res: Response) => 
   db.settings = {
     ...db.settings,
     ...newSettings,
+    siteMedia: newSettings.siteMedia
+      ? { ...(db.settings.siteMedia || {}), ...newSettings.siteMedia }
+      : db.settings.siteMedia,
+    mediaMetadata: newSettings.mediaMetadata
+      ? { ...(db.settings.mediaMetadata || {}), ...newSettings.mediaMetadata }
+      : db.settings.mediaMetadata,
     heroHeadline: newSettings.heroHeadline?.trim() || db.settings.heroHeadline,
     heroSupportingText: newSettings.heroSupportingText?.trim() || db.settings.heroSupportingText,
     heroImage: newSettings.heroImage || db.settings.heroImage,
@@ -2620,15 +2728,292 @@ app.put('/api/admin/settings', authMiddleware, (req: Request, res: Response) => 
       ? newSettings.instagramUrl.trim()
       : db.settings.instagramUrl,
   };
+  const legacyMediaSlots: Array<[keyof DatabaseSchema['settings'], SiteMediaSlot]> = [
+    ['heroImage', 'homeHero'],
+    ['storyImage', 'homeStory'],
+    ['visitShopPhoto', 'homeVisitShop'],
+  ];
+  for (const [field, slot] of legacyMediaSlots) {
+    const updatedUrl = newSettings[field];
+    if (typeof updatedUrl !== 'string') continue;
+    const existing = db.settings.siteMedia?.[slot] ||
+      SITE_MEDIA_SLOTS.find((item) => item.id === slot)!.defaultMedia;
+    db.settings.siteMedia = {
+      ...(db.settings.siteMedia || {}),
+      [slot]: { ...existing, url: updatedUrl },
+    };
+  }
 
   saveDb(db);
   res.json(safeWebsiteSettings());
 });
 
+app.put('/api/admin/media/slots/:slot', authMiddleware, (req: Request, res: Response) => {
+  db = loadDb();
+  const { slot } = req.params;
+  const candidate = req.body as Partial<ManagedMediaReference>;
+  if (!isSiteMediaSlot(slot)) {
+    res.status(404).json({ error: 'Media section not found.' });
+    return;
+  }
+  if (
+    typeof candidate.url !== 'string' ||
+    typeof candidate.alt !== 'string' ||
+    typeof candidate.objectPosition !== 'string' ||
+    candidate.alt.length > 300 ||
+    !isValidMediaObjectPosition(candidate.objectPosition)
+  ) {
+    res.status(400).json({ error: 'Enter valid media, alt text, and focal point settings.' });
+    return;
+  }
+
+  const definition = SITE_MEDIA_SLOTS.find((item) => item.id === slot)!;
+  const isDefaultAsset = candidate.url === definition.defaultMedia.url;
+  const localUploadMatch = candidate.url.match(/^\/uploads\/(.+)$/);
+  const isLocalUpload = Boolean(
+    localUploadMatch &&
+    isSupportedMediaFilename(localUploadMatch[1]) &&
+    mediaContentType(localUploadMatch[1]).startsWith('image/'),
+  );
+  let isSupabaseUpload = false;
+  if (useSupabasePersistence()) {
+    const config = getSupabaseConfig();
+    const prefix = `${config.url}/storage/v1/object/public/product-media/`;
+    const storageName = candidate.url.startsWith(prefix)
+      ? candidate.url.slice(prefix.length)
+      : '';
+    isSupabaseUpload = isSupportedMediaFilename(storageName) &&
+      mediaContentType(storageName).startsWith('image/');
+  }
+  if (
+    candidate.url !== '' &&
+    !isDefaultAsset &&
+    !isLocalUpload &&
+    !isSupabaseUpload
+  ) {
+    res.status(400).json({ error: 'Choose a saved default or an uploaded media-library asset.' });
+    return;
+  }
+  if (!candidate.url && !definition.optional) {
+    res.status(400).json({ error: 'This image is required and cannot be cleared.' });
+    return;
+  }
+
+  const media: ManagedMediaReference = {
+    url: candidate.url || '',
+    alt: candidate.alt.trim(),
+    objectPosition: candidate.objectPosition,
+  };
+  db.settings.siteMedia = { ...(db.settings.siteMedia || {}), [slot]: media };
+  if (slot === 'homeHero' && media.url) db.settings.heroImage = media.url;
+  if (slot === 'homeStory' && media.url) db.settings.storyImage = media.url;
+  if (slot === 'homeVisitShop') db.settings.visitShopPhoto = media.url;
+  saveDb(db);
+  res.set('Cache-Control', 'no-store').json(safeWebsiteSettings());
+});
+
+app.post('/api/admin/media/upload-url', authMiddleware, async (req: Request, res: Response) => {
+  const candidate = req.body as { filename?: unknown; mimeType?: unknown; size?: unknown };
+  if (
+    typeof candidate.filename !== 'string' ||
+    typeof candidate.mimeType !== 'string' ||
+    typeof candidate.size !== 'number'
+  ) {
+    res.status(400).json({ error: 'Choose a supported image or video file to upload.' });
+    return;
+  }
+  const metadataError = getMediaFileMetadataError(candidate.filename, candidate.mimeType, candidate.size);
+  if (metadataError) {
+    res.status(400).json({ error: metadataError });
+    return;
+  }
+
+  if (!useSupabasePersistence()) {
+    res.set('Cache-Control', 'no-store').json({ mode: 'proxy' });
+    return;
+  }
+
+  try {
+    const config = getSupabaseConfig();
+    const extension = path.extname(candidate.filename).toLowerCase();
+    const filename = `img-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${extension}`;
+    const response = await fetch(
+      `${config.url}/storage/v1/object/upload/sign/product-media/${encodeURIComponent(filename)}`,
+      {
+        method: 'POST',
+        signal: AbortSignal.timeout(15_000),
+        headers: {
+          apikey: config.serviceRoleKey,
+          Authorization: `Bearer ${config.serviceRoleKey}`,
+        },
+      },
+    );
+    if (!response.ok) {
+      console.error(`Supabase signed media upload URL request failed (${response.status}).`);
+      res.status(502).json({ error: 'Media storage is temporarily unavailable.' });
+      return;
+    }
+
+    const result = await response.json() as { url?: unknown };
+    if (typeof result.url !== 'string') {
+      console.error('Supabase signed media upload URL response was invalid.');
+      res.status(502).json({ error: 'Media storage is temporarily unavailable.' });
+      return;
+    }
+    const signedUrl = new URL(result.url, `${config.url}/storage/v1/`);
+    if (
+      signedUrl.origin === new URL(config.url).origin &&
+      signedUrl.pathname.startsWith('/object/upload/sign/product-media/')
+    ) {
+      signedUrl.pathname = `/storage/v1${signedUrl.pathname}`;
+    }
+    if (
+      signedUrl.origin !== new URL(config.url).origin ||
+      !signedUrl.pathname.includes('/storage/v1/object/upload/sign/product-media/')
+    ) {
+      console.error('Supabase signed media upload URL pointed to an unexpected destination.');
+      res.status(502).json({ error: 'Media storage is temporarily unavailable.' });
+      return;
+    }
+    res.set('Cache-Control', 'no-store').json({
+      mode: 'signed',
+      uploadUrl: signedUrl.toString(),
+      filename,
+      size: candidate.size,
+    });
+  } catch (error) {
+    console.error('Supabase signed media upload URL request failed:', error);
+    res.status(503).json({ error: 'Media storage is temporarily unavailable.' });
+  }
+});
+
+app.post('/api/admin/media/upload-complete', authMiddleware, async (req: Request, res: Response) => {
+  const candidate = req.body as { filename?: unknown; mimeType?: unknown; size?: unknown };
+  if (
+    typeof candidate.filename !== 'string' ||
+    !isSupportedMediaFilename(candidate.filename) ||
+    typeof candidate.mimeType !== 'string' ||
+    typeof candidate.size !== 'number' ||
+    !Number.isSafeInteger(candidate.size) ||
+    candidate.size <= 0 ||
+    candidate.size > MAX_MEDIA_FILE_BYTES
+  ) {
+    res.status(400).json({ error: 'The uploaded media details are invalid.' });
+    return;
+  }
+  const metadataError = getMediaFileMetadataError(candidate.filename, candidate.mimeType, candidate.size);
+  if (metadataError) {
+    res.status(400).json({ error: metadataError });
+    return;
+  }
+  if (!useSupabasePersistence()) {
+    res.status(400).json({ error: 'This upload does not use cloud media storage.' });
+    return;
+  }
+
+  const config = getSupabaseConfig();
+  const storageUrl = `${config.url}/storage/v1/object/product-media/${encodeURIComponent(candidate.filename)}`;
+  try {
+    const storedFile = await fetch(storageUrl, {
+      signal: AbortSignal.timeout(60_000),
+      headers: {
+        apikey: config.serviceRoleKey,
+        Authorization: `Bearer ${config.serviceRoleKey}`,
+      },
+    });
+    if (!storedFile.ok) {
+      res.status(400).json({ error: 'The uploaded file could not be found in media storage. Retry the upload.' });
+      return;
+    }
+
+    const storedContentLength = storedFile.headers.get('Content-Length');
+    const declaredSize = storedContentLength === null ? null : Number(storedContentLength);
+    if (
+      declaredSize !== null &&
+      (!Number.isSafeInteger(declaredSize) || declaredSize > MAX_MEDIA_FILE_BYTES || declaredSize !== candidate.size)
+    ) {
+      const deleteResponse = await fetch(storageUrl, {
+        method: 'DELETE',
+        signal: AbortSignal.timeout(15_000),
+        headers: {
+          apikey: config.serviceRoleKey,
+          Authorization: `Bearer ${config.serviceRoleKey}`,
+        },
+      });
+      if (!deleteResponse.ok) {
+        console.error(`Oversized or mismatched uploaded media cleanup failed (${deleteResponse.status}).`);
+      }
+      res.status(400).json({ error: 'The uploaded file size did not match or exceeded 25 MiB. Retry the upload.' });
+      return;
+    }
+
+    const fileBytes = new Uint8Array(await storedFile.arrayBuffer());
+    const storedContentType = storedFile.headers.get('Content-Type')?.split(';', 1)[0] || '';
+    const validationError = getMediaFileError(
+      candidate.filename,
+      storedContentType,
+      fileBytes,
+      fileBytes.byteLength,
+    );
+    if (fileBytes.byteLength !== candidate.size || validationError) {
+      const deleteResponse = await fetch(storageUrl, {
+        method: 'DELETE',
+        signal: AbortSignal.timeout(15_000),
+        headers: {
+          apikey: config.serviceRoleKey,
+          Authorization: `Bearer ${config.serviceRoleKey}`,
+        },
+      });
+      if (!deleteResponse.ok) {
+        console.error(`Invalid uploaded media cleanup failed (${deleteResponse.status}).`);
+      }
+      res.status(400).json({ error: validationError || 'The uploaded file size did not match. Retry the upload.' });
+      return;
+    }
+
+    res.set('Cache-Control', 'no-store').json({
+      success: true,
+      url: `${config.url}/storage/v1/object/public/product-media/${encodeURIComponent(candidate.filename)}`,
+      filename: candidate.filename,
+      size: fileBytes.byteLength,
+    });
+  } catch (error) {
+    console.error('Supabase uploaded media validation failed:', error);
+    res.status(503).json({ error: 'The uploaded file could not be verified. Please retry.' });
+  }
+});
+
 // Image Upload
-app.post('/api/admin/upload', authMiddleware, upload.single('image'), async (req: Request, res: Response) => {
+app.post('/api/admin/upload', authMiddleware, (req: Request, res: Response, next: NextFunction) => {
+  upload.single('image')(req, res, (error) => {
+    if (!error) {
+      next();
+      return;
+    }
+    const status = error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    res.status(status).json({
+      error: error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE'
+        ? 'Media files must be 25 MiB or smaller.'
+        : error instanceof Error
+          ? error.message
+          : 'The media file could not be uploaded.',
+    });
+  });
+}, async (req: Request, res: Response) => {
   if (!req.file) {
-    res.status(400).json({ error: 'No image file uploaded' });
+    res.status(400).json({ error: 'Choose an image or video file to upload.' });
+    return;
+  }
+  const fileBytes = req.file.buffer || (await fs.promises.readFile(req.file.path));
+  const validationError = getMediaFileError(
+    req.file.originalname,
+    req.file.mimetype,
+    fileBytes,
+    req.file.size,
+  );
+  if (validationError) {
+    if (req.file.path) await fs.promises.unlink(req.file.path);
+    res.status(400).json({ error: validationError });
     return;
   }
 
@@ -2641,13 +3026,14 @@ app.post('/api/admin/upload', authMiddleware, upload.single('image'), async (req
         `${config.url}/storage/v1/object/product-media/${encodeURIComponent(filename)}`,
         {
           method: 'POST',
+        signal: AbortSignal.timeout(60_000),
           headers: {
             apikey: config.serviceRoleKey,
             Authorization: `Bearer ${config.serviceRoleKey}`,
             'Content-Type': req.file.mimetype,
             'x-upsert': 'true',
           },
-          body: new Uint8Array(req.file.buffer),
+          body: new Uint8Array(fileBytes),
         },
       );
       if (!uploadResponse.ok) {
@@ -2675,6 +3061,159 @@ app.post('/api/admin/upload', authMiddleware, upload.single('image'), async (req
     filename: req.file.filename,
     size: req.file.size,
   });
+});
+
+function isSupportedMediaFilename(filename: string): boolean {
+  return /^img-[A-Za-z0-9._-]{1,180}$/.test(filename) &&
+    path.basename(filename) === filename &&
+    !filename.includes('..') &&
+    ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm'].includes(path.extname(filename).toLowerCase());
+}
+
+function mediaContentType(filename: string): string {
+  const extension = path.extname(filename).toLowerCase();
+  const contentTypes: Record<string, string> = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+  };
+  return contentTypes[extension] || 'application/octet-stream';
+}
+
+function mediaUsageCount(assetUrl: string): number {
+  const countReferences = (value: unknown): number => {
+    if (value === assetUrl) return 1;
+    if (Array.isArray(value)) return value.reduce((total, item) => total + countReferences(item), 0);
+    if (value && typeof value === 'object') {
+      return Object.values(value as Record<string, unknown>)
+        .reduce<number>((total, item) => total + countReferences(item), 0);
+    }
+    return 0;
+  };
+  return countReferences(db);
+}
+
+app.get('/api/admin/media/assets', authMiddleware, async (_req: Request, res: Response) => {
+  db = loadDb();
+  try {
+    let assets: MediaAsset[];
+    if (useSupabasePersistence()) {
+      const config = getSupabaseConfig();
+      const entries: Array<{
+        name?: string;
+        created_at?: string;
+        metadata?: { mimetype?: string; size?: number };
+      }> = [];
+      for (let offset = 0; ; offset += 1000) {
+        const response = await fetch(`${config.url}/storage/v1/object/list/product-media`, {
+          method: 'POST',
+          signal: AbortSignal.timeout(15_000),
+          headers: {
+            apikey: config.serviceRoleKey,
+            Authorization: `Bearer ${config.serviceRoleKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            prefix: '',
+            limit: 1000,
+            offset,
+            sortBy: { column: 'created_at', order: 'desc' },
+          }),
+        });
+        if (!response.ok) {
+          res.status(502).json({ error: 'The media library is temporarily unavailable.' });
+          return;
+        }
+        const page = await response.json() as typeof entries;
+        entries.push(...page);
+        if (page.length < 1000) break;
+      }
+      assets = entries
+        .filter((entry): entry is typeof entry & { name: string } =>
+          typeof entry.name === 'string' && isSupportedMediaFilename(entry.name))
+        .map((entry) => {
+          const url = `${config.url}/storage/v1/object/public/product-media/${encodeURIComponent(entry.name)}`;
+          return {
+            url,
+            filename: entry.name,
+            contentType: entry.metadata?.mimetype || mediaContentType(entry.name),
+            size: Number(entry.metadata?.size || 0),
+            lastModified: entry.created_at,
+            usageCount: mediaUsageCount(url),
+          };
+        });
+    } else {
+      const entries = await fs.promises.readdir(UPLOADS_DIR, { withFileTypes: true });
+      assets = await Promise.all(entries
+        .filter((entry) => entry.isFile() && isSupportedMediaFilename(entry.name))
+        .map(async (entry) => {
+          const stat = await fs.promises.stat(path.join(UPLOADS_DIR, entry.name));
+          const url = `/uploads/${entry.name}`;
+          return {
+            url,
+            filename: entry.name,
+            contentType: mediaContentType(entry.name),
+            size: stat.size,
+            lastModified: stat.mtime.toISOString(),
+            usageCount: mediaUsageCount(url),
+          };
+        }));
+    }
+    res.set('Cache-Control', 'no-store').json({ assets });
+  } catch (error) {
+    console.error('Admin media library could not be loaded:', error);
+    res.status(503).json({ error: 'The media library is temporarily unavailable. Please retry.' });
+  }
+});
+
+app.delete('/api/admin/media/assets/:filename', authMiddleware, async (req: Request, res: Response) => {
+  db = loadDb();
+  const { filename } = req.params;
+  if (!isSupportedMediaFilename(filename)) {
+    res.status(400).json({ error: 'Invalid media asset.' });
+    return;
+  }
+  const assetUrl = useSupabasePersistence()
+    ? `${getSupabaseConfig().url}/storage/v1/object/public/product-media/${encodeURIComponent(filename)}`
+    : `/uploads/${filename}`;
+  const usageCount = mediaUsageCount(assetUrl);
+  if (usageCount > 0) {
+    res.status(409).json({
+      error: `This file is used in ${usageCount} saved media reference(s). Replace those references before deleting it.`,
+      usageCount,
+    });
+    return;
+  }
+  try {
+    if (useSupabasePersistence()) {
+      const config = getSupabaseConfig();
+      const response = await fetch(
+        `${config.url}/storage/v1/object/product-media/${encodeURIComponent(filename)}`,
+        {
+          method: 'DELETE',
+          signal: AbortSignal.timeout(15_000),
+          headers: {
+            apikey: config.serviceRoleKey,
+            Authorization: `Bearer ${config.serviceRoleKey}`,
+          },
+        },
+      );
+      if (!response.ok) {
+        res.status(502).json({ error: 'The media asset could not be deleted from storage.' });
+        return;
+      }
+    } else {
+      await fs.promises.unlink(path.join(UPLOADS_DIR, filename));
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Admin media asset could not be deleted:', error);
+    res.status(503).json({ error: 'The media asset could not be deleted. Please retry.' });
+  }
 });
 
 // Setup Vite development server or production static serving

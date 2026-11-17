@@ -322,6 +322,7 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
       if (!response.ok || !data) {
         throw new Error(apiResponseError(data, response, 'Could not send an email code.'));
       }
+      if (codeRequested) setCode('');
       setCodeRequested(true);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Could not send an email code.');
@@ -503,7 +504,7 @@ export function CustomerOrdersPage({ currentPath, onNavigate }: CustomerOrdersPa
                   {busy ? 'Sending…' : 'Send code'}
                 </button>
                 <p className="text-center text-xs text-[#352D2F]/65">
-                  Use an 8-digit one-time code sent to your email to verify your account.
+                  We’ll email an 8-digit sign-in code. Enter it here to sign in; no confirmation link is needed.
                 </p>
               </form>
             </>
